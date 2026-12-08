@@ -1,0 +1,6 @@
+{
+  "name": "ObraFlow",
+  "description": "Software de presupuestos con IA, editor profesional por capítulos y gestión integral de obras para reformas y construcción.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

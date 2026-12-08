@@ -1,0 +1,602 @@
+<!DOCTYPE html><html lang="es" class="scroll-smooth"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ObraFlow — Software de presupuestos y gestión integral de reformas</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="8b853eea7c5fa922===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'electric-blue': '#2563EB',
+        'deep-navy': '#0F172A',
+        'success': '#047857',
+        'on-success': '#E9E9E9',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#065F46',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'light-primary': '#2563EB',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DBEAFE',
+        'light-on-primary-container': '#1E3A8A',
+        'light-secondary': '#0F172A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2E8F0',
+        'light-on-secondary-container': '#1E293B',
+        'light-tertiary': '#004AC6',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#EEF0FF',
+        'light-on-tertiary-container': '#002A78',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F8FAFC',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-surface-container-highest': '#94A3B8',
+        'light-on-surface': '#0F172A',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'dark-primary': '#60A5FA',
+        'dark-on-primary': '#0F172A',
+        'dark-primary-container': '#1E3A8A',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#CBD5E1',
+        'dark-on-secondary': '#0F172A',
+        'dark-secondary-container': '#1E293B',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-tertiary': '#93C5FD',
+        'dark-on-tertiary': '#0F172A',
+        'dark-tertiary-container': '#1E293B',
+        'dark-on-tertiary-container': '#DBEAFE',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-background': '#0B1120',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0F172A',
+        'dark-surface-dim': '#0B1120',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#0F172A',
+        'dark-surface-container-low': '#1E293B',
+        'dark-surface-container': '#263348',
+        'dark-surface-container-high': '#334155',
+        'dark-surface-container-highest': '#475569',
+        'dark-on-surface': '#F8FAFC',
+        'dark-on-surface-variant': '#94A3B8',
+        'dark-outline': '#64748B',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0F172A',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '14px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '140ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Manrope:wght@600;700&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased min-h-screen">
+
+  <!-- Cabecera -->
+  <header class="sticky top-0 z-40 bg-light-surface-container-lowest dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+    <div class="max-w-[1200px] mx-auto px-6 h-16 flex items-center justify-between gap-4">
+      <a href="#inicio" class="flex items-center gap-2.5">
+        <span class="w-8 h-8 rounded bg-light-primary flex items-center justify-center text-light-on-primary">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+        </span>
+        <span data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">ObraFlow</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-7" aria-label="Navegación principal">
+        <a href="#funcionalidades" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">Funcionalidades</a>
+        <a href="#sectores" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">Sectores</a>
+        <a href="#precios" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">Precios</a>
+        <a href="#faq" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">Preguntas frecuentes</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <button type="button" onclick="document.documentElement.classList.toggle(&#39;dark&#39;)" aria-label="Cambiar tema" class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low cursor-pointer">
+          <i data-lucide="sun-moon" class="w-4 h-4"></i>
+        </button>
+        <a href="../dashboard/DashboardPrincipal.html" class="hidden sm:inline-flex items-center px-3 py-2 rounded font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
+          Iniciar sesión
+        </a>
+        <a href="../dashboard/DashboardPrincipal.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-tertiary transition-colors duration-state-change shadow-sm">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Empezar gratis</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="inicio">
+    <!-- Hero principal -->
+    <section class="py-16 lg:py-20">
+      <div class="max-w-[1200px] mx-auto px-6">
+        <div class="max-w-3xl mx-auto text-center flex flex-col items-center gap-6">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-md">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            Plataforma SaaS para reformas, construcción e instalaciones en España
+          </span>
+          <h1 data-design-text-token="display-lg" class="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+            Menos papeleo. Más obras. Más beneficios
+          </h1>
+          <p data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-2xl text-pretty">
+            Crea presupuestos profesionales en minutos, controla tus obras y conoce cuánto dinero ganas realmente.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <a href="../ai-budget-generator/GeneradorPresupuestosIA.html" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-light-primary text-light-on-primary hover:bg-light-tertiary font-label text-label-lg shadow-sm transition-colors duration-state-change">
+              <span>Empezar gratis 14 días</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </a>
+            <a href="../dashboard/DashboardPrincipal.html" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low font-label text-label-lg transition-colors duration-state-change">
+              <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+              <span>Ver demo en vivo</span>
+            </a>
+          </div>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Sin tarjeta de crédito · Datos en euros (€) · Normativa española y exportación BC3 / Excel / PDF
+          </p>
+        </div>
+
+        <!-- Representación realista del dashboard -->
+        <div class="mt-12 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-lg overflow-hidden">
+          <div class="px-4 py-3 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-light-error"></span>
+              <span class="w-3 h-3 rounded-full bg-warning"></span>
+              <span class="w-3 h-3 rounded-full bg-success"></span>
+              <span class="ml-3 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">app.obraflow.es/panel — Reformas Levante S.L.</span>
+            </div>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+              Margen medio: 28,4 %
+            </span>
+          </div>
+          <div class="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 bg-light-background dark:bg-dark-background">
+            <div class="lg:col-span-8 flex flex-col gap-5">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4">
+                  <p class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Facturación mes</p>
+                  <p class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">48.320,00 €</p>
+                  <p class="font-body text-body-sm text-success mt-1">+14,2 % vs anterior</p>
+                </div>
+                <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4">
+                  <p class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Beneficio neto est.</p>
+                  <p class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">13.720,00 €</p>
+                  <p class="font-body text-body-sm text-success mt-1">Obras activas: 7</p>
+                </div>
+                <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4">
+                  <p class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Tasa aceptación</p>
+                  <p class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">42,8 %</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">18 de 42 enviados</p>
+                </div>
+              </div>
+              <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-5">
+                <div class="flex items-center justify-between mb-4">
+                  <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Últimos presupuestos y rentabilidad</h3>
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Actualizado 08/12/2026</span>
+                </div>
+                <div class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                  <div class="py-2.5 flex items-center justify-between gap-4">
+                    <div>
+                      <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface font-medium">PRE-2026-108 · Reforma baño 6 m² — Marta Ruiz</p>
+                      <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Generado con IA · Validado</p>
+                    </div>
+                    <div class="text-right">
+                      <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums font-semibold">8.450,00 €</p>
+                      <span class="inline-flex px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Aceptado</span>
+                    </div>
+                  </div>
+                  <div class="py-2.5 flex items-center justify-between gap-4">
+                    <div>
+                      <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface font-medium">OB-2026-041 · Reforma cocina — Antonio García</p>
+                      <p class="font-body text-body-sm text-light-error">Alerta IA: +12 % desviación en materiales</p>
+                    </div>
+                    <div class="text-right">
+                      <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums font-semibold">18.500,00 €</p>
+                      <span class="inline-flex px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">En obra</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="lg:col-span-4 bg-light-secondary text-light-on-secondary rounded-lg p-5 flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-center gap-2 text-dark-primary mb-3">
+                  <i data-lucide="bot" class="w-5 h-5"></i>
+                  <span class="font-label text-label-md">Asistente IA de ObraFlow</span>
+                </div>
+                <p class="font-body text-body-md text-dark-on-surface mb-4">
+                  «La reforma de cocina de Antonio García está superando en un 12 % el coste previsto. Revisa los albaranes de fontanería y encimera.»
+                </p>
+              </div>
+              <div class="p-3 rounded bg-dark-surface-container-low border border-dark-outline-variant">
+                <p class="font-label text-label-sm text-dark-on-surface-variant mb-1">Ejemplo dictado por voz</p>
+                <p class="font-body text-body-sm text-dark-on-surface">«Baño de 6 m², picado de alicatado, plato de ducha resina 120x80 y mampara...»</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Demostración IA + Presupuestos por voz -->
+    <section id="funcionalidades" class="py-16 bg-light-surface-container-lowest dark:bg-dark-surface border-y border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="max-w-[1200px] mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          <span class="font-label text-label-md text-light-primary">Generador Inteligente + Voz</span>
+          <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+            De una nota de voz o foto a un presupuesto completo por capítulos
+          </h2>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Describe la obra hablando o por escrito. ObraFlow propone partidas técnicas, mediciones, materiales, mano de obra y precios estimados listos para tu validación profesional.
+          </p>
+          <ul class="flex flex-col gap-2.5 pt-2">
+            <li class="flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+              <i data-lucide="mic" class="w-4 h-4 text-light-primary"></i>
+              Dictado por voz desde la propia vivienda con transcripción editable
+            </li>
+            <li class="flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-light-primary"></i>
+              Importación y exportación en PDF, Excel y formato BC3
+            </li>
+            <li class="flex items-center gap-2.5 font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+              <i data-lucide="layers" class="w-4 h-4 text-light-primary"></i>
+              Versiones Económico, Estándar y Premium en un clic
+            </li>
+          </ul>
+        </div>
+        <div class="lg:col-span-7 bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-6 flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Entrada del profesional</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">
+              <i data-lucide="mic" class="w-3.5 h-3.5"></i> Audio transcrito · 00:24
+            </span>
+          </div>
+          <div class="p-4 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+            «Necesito reformar completamente un baño de 6 metros cuadrados, cambiar la fontanería, instalar plato de ducha, sustituir el suelo y alicatar las paredes.»
+          </div>
+          <div class="flex items-center justify-between text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span>5 partidas propuestas · Estimación IA pendiente de validación</span>
+            <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface font-semibold tabular-nums">Total est.: 6.840,00 €</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparativa Excel vs ObraFlow + Calculadora interactiva -->
+    <section class="py-16">
+      <div class="max-w-[1200px] mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <!-- Comparativa -->
+        <div class="lg:col-span-7 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-6">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mb-4">¿Por qué dejar Excel para presupuestar reformas?</h2>
+          <div class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+            <div class="py-3 grid grid-cols-12 gap-3 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <div class="col-span-4">Proceso</div>
+              <div class="col-span-4">Hojas Excel</div>
+              <div class="col-span-4 text-light-primary">ObraFlow</div>
+            </div>
+            <div class="py-3 grid grid-cols-12 gap-3 font-body text-body-md items-center">
+              <div class="col-span-4 font-medium">Crear presupuesto</div>
+              <div class="col-span-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">2 a 4 horas manuales</div>
+              <div class="col-span-4 text-success font-medium">6 minutos con IA o voz</div>
+            </div>
+            <div class="py-3 grid grid-cols-12 gap-3 font-body text-body-md items-center">
+              <div class="col-span-4 font-medium">Errores de fórmulas</div>
+              <div class="col-span-4 text-light-error">Frecuentes al duplicar</div>
+              <div class="col-span-4 text-success font-medium">Márgenes e IVA automáticos</div>
+            </div>
+            <div class="py-3 grid grid-cols-12 gap-3 font-body text-body-md items-center">
+              <div class="col-span-4 font-medium">Control de obra real</div>
+              <div class="col-span-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">Sin conexión con gastos</div>
+              <div class="col-span-4 text-success font-medium">Coste real vs previsto en vivo</div>
+            </div>
+            <div class="py-3 grid grid-cols-12 gap-3 font-body text-body-md items-center">
+              <div class="col-span-4 font-medium">Aceptación cliente</div>
+              <div class="col-span-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">PDF estático por correo</div>
+              <div class="col-span-4 text-success font-medium">Portal privado + firma digital</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Calculadora interactiva de ahorro de tiempo -->
+        <div class="lg:col-span-5 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-6 flex flex-col justify-between gap-5">
+          <div>
+            <h3 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mb-1">Calculadora de ahorro de tiempo</h3>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Calcula cuántas horas recuperas al mes al dejar Excel.</p>
+          </div>
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <label for="calc-budgets" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Presupuestos al mes</label>
+              <span id="calc-budgets-val" class="font-mono text-mono-md text-light-primary tabular-nums">12</span>
+            </div>
+            <input id="calc-budgets" type="range" min="2" max="50" value="12" oninput="updateSavings()" class="w-full accent-light-primary cursor-pointer">
+          </div>
+          <div class="p-4 rounded-lg bg-light-primary-container dark:bg-dark-primary-container flex items-center justify-between">
+            <div>
+              <p class="font-label text-label-sm text-light-on-primary-container dark:text-dark-on-primary-container">Tiempo ahorrado al mes</p>
+              <p id="calc-hours" class="font-headline text-headline-lg text-light-on-primary-container dark:text-dark-on-primary-container tabular-nums">30 horas</p>
+            </div>
+            <div class="text-right">
+              <p class="font-label text-label-sm text-light-on-primary-container dark:text-dark-on-primary-container">Valor estimado</p>
+              <p id="calc-euros" class="font-headline text-headline-md text-light-on-primary-container dark:text-dark-on-primary-container tabular-nums">1.050 €/mes</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Módulos clave: Obras, Rentabilidad y Sectores -->
+    <section id="sectores" class="py-16 bg-light-surface-container-lowest dark:bg-dark-surface border-y border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="max-w-[1200px] mx-auto px-6">
+        <div class="max-w-2xl mb-10">
+          <h2 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface mb-2">Todo tu negocio de reformas en una sola central</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Diseñado para autónomos, jefes de obra, instaladores y constructoras.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+          <div class="p-5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background">
+            <i data-lucide="hard-hat" class="w-5 h-5 text-light-primary mb-3"></i>
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-1">Gestión integral de obras</h3>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Convierte un presupuesto aceptado en obra con planificación Gantt, partes de trabajo, certificaciones e incidencias.</p>
+          </div>
+          <div class="p-5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background">
+            <i data-lucide="trending-up" class="w-5 h-5 text-success mb-3"></i>
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-1">Control real de rentabilidad</h3>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Compara coste previsto frente a coste real de materiales, horas de operarios y subcontratas al céntimo.</p>
+          </div>
+          <div class="p-5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background">
+            <i data-lucide="ruler" class="w-5 h-5 text-light-primary mb-3"></i>
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-1">Mediciones, planos y base de precios</h3>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Mide sobre planos PDF, calcula desperdicios y actualiza precios de proveedores por provincia.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mr-2">Sectores compatibles:</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">Reformas integrales</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">Construcción</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">Fontanería y climatización</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">Electricidad</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">Pintura y pladur</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">Cocinas y baños</span>
+          <span class="px-3 py-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">Mantenimiento</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Planes y precios -->
+    <section id="precios" class="py-16">
+      <div class="max-w-[1200px] mx-auto px-6">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+          <div>
+            <h2 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface mb-2">Planes adaptados a tu volumen de obra</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Precios orientativos sin IVA. Cancela o cambia de plan en cualquier momento.</p>
+          </div>
+          <div class="inline-flex rounded-lg p-1 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+            <button type="button" id="btn-mensual" onclick="setBilling(&#39;mensual&#39;)" class="px-3 py-1.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface font-label text-label-md text-light-on-surface dark:text-dark-on-surface shadow-sm cursor-pointer">Mensual</button>
+            <button type="button" id="btn-anual" onclick="setBilling(&#39;anual&#39;)" class="px-3 py-1.5 rounded font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">Anual (-20 %)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-5 flex flex-col justify-between gap-5">
+            <div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Plan Básico</h3>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mt-2"><span class="price-val" data-m="19,90" data-a="15,90">19,90</span> €<span class="font-body text-body-sm text-light-on-surface-variant"> /mes</span></p>
+              <ul class="mt-4 flex flex-col gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <li>• Presupuestos manuales</li>
+                <li>• Gestión de clientes</li>
+                <li>• Plantillas y exportación PDF</li>
+              </ul>
+            </div>
+            <a href="../dashboard/DashboardPrincipal.html" class="w-full text-center py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md hover:bg-light-surface-container-low">Probar gratis</a>
+          </div>
+
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-2 border-light-primary rounded-xl p-5 flex flex-col justify-between gap-5 shadow-sm">
+            <div>
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Plan Profesional</h3>
+                <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Popular</span>
+              </div>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mt-2"><span class="price-val" data-m="39,90" data-a="31,90">39,90</span> €<span class="font-body text-body-sm text-light-on-surface-variant"> /mes</span></p>
+              <ul class="mt-4 flex flex-col gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <li>• Presupuestos con IA y voz</li>
+                <li>• Base de precios y firma digital</li>
+                <li>• Facturación y gestión de obras</li>
+              </ul>
+            </div>
+            <a href="../dashboard/DashboardPrincipal.html" class="w-full text-center py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary">Empezar prueba gratis</a>
+          </div>
+
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-5 flex flex-col justify-between gap-5">
+            <div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Plan Empresa</h3>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mt-2"><span class="price-val" data-m="79,90" data-a="63,90">79,90</span> €<span class="font-body text-body-sm text-light-on-surface-variant"> /mes</span></p>
+              <ul class="mt-4 flex flex-col gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <li>• Trabajadores e inventario</li>
+                <li>• Proveedores y rentabilidad</li>
+                <li>• Portal privado de clientes</li>
+              </ul>
+            </div>
+            <a href="../dashboard/DashboardPrincipal.html" class="w-full text-center py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md hover:bg-light-surface-container-low">Probar gratis</a>
+          </div>
+
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-5 flex flex-col justify-between gap-5">
+            <div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Plan Premium</h3>
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums mt-2"><span class="price-val" data-m="129,90" data-a="103,90">129,90</span> €<span class="font-body text-body-sm text-light-on-surface-variant"> /mes</span></p>
+              <ul class="mt-4 flex flex-col gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <li>• Mediciones sobre planos</li>
+                <li>• Visualizador reformas IA</li>
+                <li>• Multiempresa e informes avanzados</li>
+              </ul>
+            </div>
+            <a href="../dashboard/DashboardPrincipal.html" class="w-full text-center py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md hover:bg-light-surface-container-low">Solicitar demo</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Testimonios (Demo claramente identificada) + FAQ -->
+    <section id="faq" class="py-16 bg-light-surface-container-lowest dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="max-w-[1200px] mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-10">
+        <div class="lg:col-span-6 flex flex-col gap-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Opiniones del sector</h2>
+            <span class="px-2 py-0.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm text-light-on-surface-variant">Datos de demostración</span>
+          </div>
+          <div class="p-5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background">
+            <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface mb-3">
+              «Antes tardaba un domingo entero en pasar mediciones a Excel. Ahora dicto el baño desde el coche y envío tres calidades al cliente antes de llegar a la oficina.»
+            </p>
+            <p class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Carlos Mendoza · Reformas Levante S.L. (Valencia) · Ejemplo demo</p>
+          </div>
+          <div class="p-5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background">
+            <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface mb-3">
+              «El control de desviaciones nos avisó a mitad de obra de una subida en carpintería metálica que habría borrado el margen del proyecto.»
+            </p>
+            <p class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Elena Navarro · Construcciones Navarro y Hnos. (Madrid) · Ejemplo demo</p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 flex flex-col gap-3">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mb-1">Preguntas frecuentes</h2>
+          <details class="p-4 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background" open>
+            <summary class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">¿Puedo importar mis presupuestos de Excel o archivos BC3?</summary>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2">Sí. Puedes importar partidas desde Excel, PDF o formato estándar FIEBDC-3 (BC3) y exportar en los mismos formatos.</p>
+          </details>
+          <details class="p-4 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background">
+            <summary class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">¿Los precios que genera la IA son definitivos?</summary>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2">No. La IA los muestra siempre como estimaciones orientativas pendientes de validación para que ajustes tu coste real y margen comercial antes de enviar.</p>
+          </details>
+          <details class="p-4 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background">
+            <summary class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">¿Cumple con la facturación en España?</summary>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-2">Sí, soporta IVA general y reducido (10 % en reformas de vivienda), retenciones de IRPF, numeración correlativa y exportación para gestorías.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-light-secondary text-light-on-secondary py-10">
+    <div class="max-w-[1200px] mx-auto px-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div>
+        <div class="flex items-center gap-2 mb-2">
+          <span class="w-7 h-7 rounded bg-light-primary flex items-center justify-center text-light-on-primary">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+          </span>
+          <span class="font-headline text-headline-sm">ObraFlow</span>
+        </div>
+        <p class="font-body text-body-sm text-dark-on-surface-variant">Software de presupuestos y gestión de obras · Madrid, España · hola@obraflow.es</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-6 font-body text-body-sm text-dark-on-surface-variant">
+        <a href="#" class="hover:text-dark-on-surface">Aviso legal</a>
+        <a href="#" class="hover:text-dark-on-surface">Privacidad</a>
+        <a href="#" class="hover:text-dark-on-surface">Condiciones</a>
+        <a href="#" class="hover:text-dark-on-surface">LinkedIn</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    function updateSavings() {
+      const n = Number(document.getElementById('calc-budgets').value);
+      document.getElementById('calc-budgets-val').textContent = n;
+      const hours = Math.round(n * 2.5);
+      const euros = hours * 35;
+      document.getElementById('calc-hours').textContent = hours + ' horas';
+      document.getElementById('calc-euros').textContent = euros.toLocaleString('es-ES') + ' €/mes';
+    }
+    function setBilling(mode) {
+      document.querySelectorAll('.price-val').forEach(el => {
+        el.textContent = mode === 'anual' ? el.dataset.a : el.dataset.m;
+      });
+      const bm = document.getElementById('btn-mensual');
+      const ba = document.getElementById('btn-anual');
+      if (mode === 'anual') {
+        ba.classList.add('bg-light-surface-container-lowest', 'dark:bg-dark-surface', 'shadow-sm', 'text-light-on-surface');
+        bm.classList.remove('bg-light-surface-container-lowest', 'dark:bg-dark-surface', 'shadow-sm', 'text-light-on-surface');
+      } else {
+        bm.classList.add('bg-light-surface-container-lowest', 'dark:bg-dark-surface', 'shadow-sm', 'text-light-on-surface');
+        ba.classList.remove('bg-light-surface-container-lowest', 'dark:bg-dark-surface', 'shadow-sm', 'text-light-on-surface');
+      }
+    }
+  </script>
+
+
+</body></html>

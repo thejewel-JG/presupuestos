@@ -1,0 +1,386 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'companyName', 'activeCompany', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'companyName', 'activeCompany', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && data.activeCompany is string && data.activeCompany.size() >= 1 && data.activeCompany.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudget(data) {
+      return data.keys().hasAll([
+          'ownerId', 'code', 'title', 'clientName', 'clientAddress', 'clientPhone',
+          'validityDate', 'status', 'qualityTier', 'ivaRate', 'indirectRate',
+          'transportCost', 'subcontractCost', 'totalLabor', 'totalMaterial',
+          'totalCost', 'subtotal', 'totalWithVat', 'marginPercent', 'aiGenerated',
+          'aiSourceMethod', 'aiPrompt', 'versionLabel', 'companyName', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'code', 'title', 'clientName', 'clientAddress', 'clientPhone',
+          'validityDate', 'status', 'qualityTier', 'ivaRate', 'indirectRate',
+          'transportCost', 'subcontractCost', 'totalLabor', 'totalMaterial',
+          'totalCost', 'subtotal', 'totalWithVat', 'marginPercent', 'aiGenerated',
+          'aiSourceMethod', 'aiPrompt', 'versionLabel', 'companyName', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
+        && data.clientAddress is string && data.clientAddress.size() <= 240
+        && data.clientPhone is string && data.clientPhone.size() <= 40
+        && data.validityDate is string && data.validityDate.size() <= 32
+        && data.status in ['borrador', 'enviado', 'visualizado', 'aceptado', 'en_obra', 'desviacion', 'finalizado']
+        && data.qualityTier in ['economico', 'estandar', 'premium']
+        && data.ivaRate is number && data.ivaRate >= 0 && data.ivaRate <= 21
+        && data.indirectRate is number && data.indirectRate >= 0 && data.indirectRate <= 50
+        && data.transportCost is number && data.transportCost >= 0 && data.transportCost <= 10000000
+        && data.subcontractCost is number && data.subcontractCost >= 0 && data.subcontractCost <= 10000000
+        && data.totalLabor is number && data.totalLabor >= 0 && data.totalLabor <= 10000000
+        && data.totalMaterial is number && data.totalMaterial >= 0 && data.totalMaterial <= 10000000
+        && data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 10000000
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000
+        && data.totalWithVat is number && data.totalWithVat >= 0 && data.totalWithVat <= 10000000
+        && data.marginPercent is number && data.marginPercent >= -100 && data.marginPercent <= 100
+        && data.aiGenerated is bool
+        && data.aiSourceMethod is string && data.aiSourceMethod.size() <= 40
+        && data.aiPrompt is string && data.aiPrompt.size() <= 4000
+        && data.versionLabel is string && data.versionLabel.size() <= 32
+        && data.companyName is string && data.companyName.size() <= 120
+        && data.notes is string && data.notes.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudgetChapter(data, budgetId) {
+      return data.keys().hasAll(['budgetId', 'ownerId', 'code', 'name', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['budgetId', 'ownerId', 'code', 'name', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.budgetId == budgetId
+        && isValidId(data.budgetId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 16
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudgetItem(data, budgetId) {
+      return data.keys().hasAll([
+          'budgetId', 'ownerId', 'chapterId', 'code', 'title', 'description',
+          'unit', 'quantity', 'laborCost', 'materialCost', 'unitPrice',
+          'vatRate', 'isOptional', 'isAiEstimate', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'budgetId', 'ownerId', 'chapterId', 'code', 'title', 'description',
+          'unit', 'quantity', 'laborCost', 'materialCost', 'unitPrice',
+          'vatRate', 'isOptional', 'isAiEstimate', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.budgetId == budgetId
+        && isValidId(data.budgetId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidId(data.chapterId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 24
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.description is string && data.description.size() <= 600
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 16
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000
+        && data.laborCost is number && data.laborCost >= 0 && data.laborCost <= 10000000
+        && data.materialCost is number && data.materialCost >= 0 && data.materialCost <= 10000000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 10000000
+        && data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 21
+        && data.isOptional is bool
+        && data.isAiEstimate is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'email', 'phone', 'address', 'nif', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'email', 'phone', 'address', 'nif', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 40
+        && data.address is string && data.address.size() <= 240
+        && data.nif is string && data.nif.size() <= 32
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'budgetId', 'code', 'title', 'clientName', 'address',
+          'status', 'progressPercent', 'plannedCost', 'actualCost', 'quotedTotal',
+          'startDate', 'dueDate', 'alertNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'budgetId', 'code', 'title', 'clientName', 'address',
+          'status', 'progressPercent', 'plannedCost', 'actualCost', 'quotedTotal',
+          'startDate', 'dueDate', 'alertNote', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.budgetId is string && data.budgetId.size() <= 128
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
+        && data.address is string && data.address.size() <= 240
+        && data.status in ['planificada', 'en_curso', 'desviacion', 'finalizada']
+        && data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.plannedCost is number && data.plannedCost >= 0 && data.plannedCost <= 10000000
+        && data.actualCost is number && data.actualCost >= 0 && data.actualCost <= 10000000
+        && data.quotedTotal is number && data.quotedTotal >= 0 && data.quotedTotal <= 10000000
+        && data.startDate is string && data.startDate.size() <= 32
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && data.alertNote is string && data.alertNote.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPriceItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'code', 'chapterName', 'title', 'description',
+          'unit', 'laborCost', 'materialCost', 'unitPrice', 'vatRate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'code', 'chapterName', 'title', 'description',
+          'unit', 'laborCost', 'materialCost', 'unitPrice', 'vatRate', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 24
+        && data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.description is string && data.description.size() <= 600
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 16
+        && data.laborCost is number && data.laborCost >= 0 && data.laborCost <= 10000000
+        && data.materialCost is number && data.materialCost >= 0 && data.materialCost <= 10000000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 10000000
+        && data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 21
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'companyName', 'activeCompany', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Budgets & Subcollections
+    match /budgets/{budgetId} {
+      allow get: if isValidId(budgetId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(budgetId)
+        && isSignedIn()
+        && isValidBudget(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(budgetId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'finalizado'
+        && isValidBudget(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'clientName', 'clientAddress', 'clientPhone', 'validityDate',
+            'ivaRate', 'indirectRate', 'transportCost', 'subcontractCost',
+            'totalLabor', 'totalMaterial', 'totalCost', 'subtotal', 'totalWithVat',
+            'marginPercent', 'versionLabel', 'companyName', 'notes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'qualityTier', 'totalLabor', 'totalMaterial', 'totalCost',
+            'subtotal', 'totalWithVat', 'marginPercent', 'versionLabel', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(budgetId) && isOwner(existing().ownerId);
+
+      // Master Gate on Chapters
+      match /chapters/{chapterId} {
+        allow get: if isValidId(budgetId) && isValidId(chapterId)
+          && isOwner(get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId);
+        allow list: if isValidId(budgetId)
+          && isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(budgetId) && isValidId(chapterId)
+          && isSignedIn()
+          && isValidBudgetChapter(incoming(), budgetId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/budgets/$(budgetId))
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+        allow update: if isValidId(budgetId) && isValidId(chapterId)
+          && isOwner(existing().ownerId)
+          && isValidBudgetChapter(incoming(), budgetId)
+          && incoming().budgetId == existing().budgetId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'sortOrder', 'updatedAt'])
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+        allow delete: if isValidId(budgetId) && isValidId(chapterId)
+          && isOwner(existing().ownerId)
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+      }
+
+      // Master Gate on Line Items
+      match /items/{itemId} {
+        allow get: if isValidId(budgetId) && isValidId(itemId)
+          && isOwner(get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId);
+        allow list: if isValidId(budgetId)
+          && isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(budgetId) && isValidId(itemId)
+          && isSignedIn()
+          && isValidBudgetItem(incoming(), budgetId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/budgets/$(budgetId))
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+        allow update: if isValidId(budgetId) && isValidId(itemId)
+          && isOwner(existing().ownerId)
+          && isValidBudgetItem(incoming(), budgetId)
+          && incoming().budgetId == existing().budgetId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'chapterId', 'code', 'title', 'description', 'unit', 'quantity',
+            'laborCost', 'materialCost', 'unitPrice', 'vatRate', 'isOptional',
+            'sortOrder', 'updatedAt'
+          ])
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+        allow delete: if isValidId(budgetId) && isValidId(itemId)
+          && isOwner(existing().ownerId)
+          && get(/databases/$(database)/documents/budgets/$(budgetId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // Clients
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(clientId)
+        && isSignedIn()
+        && isValidClient(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(clientId)
+        && isOwner(existing().ownerId)
+        && isValidClient(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'address', 'nif', 'notes', 'updatedAt']);
+      allow delete: if isValidId(clientId) && isOwner(existing().ownerId);
+    }
+
+    // Works / Projects
+    match /works/{workId} {
+      allow get: if isValidId(workId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(workId)
+        && isSignedIn()
+        && isValidWorkProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(workId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'finalizada'
+        && isValidWorkProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['progressPercent', 'actualCost', 'status', 'alertNote', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'clientName', 'address', 'plannedCost', 'quotedTotal', 'startDate', 'dueDate', 'updatedAt'])
+        );
+      allow delete: if isValidId(workId) && isOwner(existing().ownerId);
+    }
+
+    // Price Catalog Items
+    match /priceItems/{priceItemId} {
+      allow get: if isValidId(priceItemId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(priceItemId)
+        && isSignedIn()
+        && isValidPriceItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(priceItemId)
+        && isOwner(existing().ownerId)
+        && isValidPriceItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'chapterName', 'title', 'description', 'unit',
+          'laborCost', 'materialCost', 'unitPrice', 'vatRate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(priceItemId) && isOwner(existing().ownerId);
+    }
+  }
+}

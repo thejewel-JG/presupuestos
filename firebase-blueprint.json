@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil profesional del usuario y empresa activa en ObraFlow",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "activeCompany": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "companyName", "activeCompany", "createdAt", "updatedAt"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "Presupuesto profesional de reforma o construcción",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 180 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "clientAddress": { "type": "string", "maxLength": 240 },
+        "clientPhone": { "type": "string", "maxLength": 40 },
+        "validityDate": { "type": "string", "maxLength": 32 },
+        "status": {
+          "type": "string",
+          "enum": ["borrador", "enviado", "visualizado", "aceptado", "en_obra", "desviacion", "finalizado"]
+        },
+        "qualityTier": {
+          "type": "string",
+          "enum": ["economico", "estandar", "premium"]
+        },
+        "ivaRate": { "type": "number" },
+        "indirectRate": { "type": "number" },
+        "transportCost": { "type": "number" },
+        "subcontractCost": { "type": "number" },
+        "totalLabor": { "type": "number" },
+        "totalMaterial": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "totalWithVat": { "type": "number" },
+        "marginPercent": { "type": "number" },
+        "aiGenerated": { "type": "boolean" },
+        "aiSourceMethod": { "type": "string", "maxLength": 40 },
+        "aiPrompt": { "type": "string", "maxLength": 4000 },
+        "versionLabel": { "type": "string", "maxLength": 32 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "code",
+        "title",
+        "clientName",
+        "clientAddress",
+        "clientPhone",
+        "validityDate",
+        "status",
+        "qualityTier",
+        "ivaRate",
+        "indirectRate",
+        "transportCost",
+        "subcontractCost",
+        "totalLabor",
+        "totalMaterial",
+        "totalCost",
+        "subtotal",
+        "totalWithVat",
+        "marginPercent",
+        "aiGenerated",
+        "aiSourceMethod",
+        "aiPrompt",
+        "versionLabel",
+        "companyName",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BudgetChapter": {
+      "title": "BudgetChapter",
+      "description": "Capítulo técnico dentro de un presupuesto",
+      "type": "object",
+      "properties": {
+        "budgetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 16 },
+        "name": { "type": "string", "maxLength": 120 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["budgetId", "ownerId", "code", "name", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "BudgetItem": {
+      "title": "BudgetItem",
+      "description": "Partida de medición, costes y precio de venta dentro de un presupuesto",
+      "type": "object",
+      "properties": {
+        "budgetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chapterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 24 },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 600 },
+        "unit": { "type": "string", "maxLength": 16 },
+        "quantity": { "type": "number" },
+        "laborCost": { "type": "number" },
+        "materialCost": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "vatRate": { "type": "number" },
+        "isOptional": { "type": "boolean" },
+        "isAiEstimate": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "budgetId",
+        "ownerId",
+        "chapterId",
+        "code",
+        "title",
+        "description",
+        "unit",
+        "quantity",
+        "laborCost",
+        "materialCost",
+        "unitPrice",
+        "vatRate",
+        "isOptional",
+        "isAiEstimate",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Cliente de la empresa constructora o de reformas",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "nif": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "email", "phone", "address", "nif", "notes", "createdAt", "updatedAt"]
+    },
+    "WorkProject": {
+      "title": "WorkProject",
+      "description": "Obra activa derivada de un presupuesto o proyecto en ejecución",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "budgetId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 180 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "status": {
+          "type": "string",
+          "enum": ["planificada", "en_curso", "desviacion", "finalizada"]
+        },
+        "progressPercent": { "type": "number" },
+        "plannedCost": { "type": "number" },
+        "actualCost": { "type": "number" },
+        "quotedTotal": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "alertNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "budgetId",
+        "code",
+        "title",
+        "clientName",
+        "address",
+        "status",
+        "progressPercent",
+        "plannedCost",
+        "actualCost",
+        "quotedTotal",
+        "startDate",
+        "dueDate",
+        "alertNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PriceCatalogItem": {
+      "title": "PriceCatalogItem",
+      "description": "Partida de referencia en la base de precios de ObraFlow",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 24 },
+        "chapterName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 600 },
+        "unit": { "type": "string", "maxLength": 16 },
+        "laborCost": { "type": "number" },
+        "materialCost": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "vatRate": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "code",
+        "chapterName",
+        "title",
+        "description",
+        "unit",
+        "laborCost",
+        "materialCost",
+        "unitPrice",
+        "vatRate",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil privado de empresa y usuario propietario"
+    },
+    "/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/Budget" },
+      "description": "Presupuestos creados por cada profesional"
+    },
+    "/budgets/{budgetId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/BudgetChapter" },
+      "description": "Capítulos ordenados de un presupuesto"
+    },
+    "/budgets/{budgetId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/BudgetItem" },
+      "description": "Partidas individuales de un presupuesto"
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Directorio privado de clientes de la empresa"
+    },
+    "/works/{workId}": {
+      "schema": { "$ref": "#/entities/WorkProject" },
+      "description": "Obras en curso, costes reales y desviaciones"
+    },
+    "/priceItems/{priceItemId}": {
+      "schema": { "$ref": "#/entities/PriceCatalogItem" },
+      "description": "Base de precios personalizada del profesional"
+    }
+  }
+}
