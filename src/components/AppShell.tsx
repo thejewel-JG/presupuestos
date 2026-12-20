@@ -1,26 +1,18 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Bell,
   Bot,
   Calendar,
   Database,
-  FileSignature,
   FileText,
-  GanttChart,
   HardHat,
-  Kanban,
   Layers,
   LayoutDashboard,
   LogIn,
   LogOut,
   Menu,
-  Package,
-  PanelLeftClose,
-  PanelLeftOpen,
   PieChart,
   Plus,
-  Receipt,
-  Ruler,
   Search,
   Settings,
   SunMoon,
@@ -28,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useObraFlow } from '@/src/context/ObraFlowContext';
-import { CARLOS_AVATAR_URL, COMPANIES } from '@/src/data/seedData';
+import { CARLOS_AVATAR_URL } from '@/src/data/seedData';
 import { SafeImage } from '@/src/components/SafeImage';
 import type { AppRoute } from '@/src/types/obraflow';
 
@@ -39,7 +31,7 @@ interface NavGroup {
     label: string;
     route: AppRoute;
     icon: React.ComponentType<{ className?: string }>;
-    badge?: string;
+    isNotification?: boolean;
   }>;
 }
 
@@ -50,7 +42,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'dashboard', label: 'Inicio', route: 'dashboard', icon: LayoutDashboard },
       { id: 'ai-generator', label: 'Asistente IA', route: 'ai-generator', icon: Bot },
       { id: 'calendar', label: 'Calendario', route: 'calendar', icon: Calendar },
-      { id: 'notifications', label: 'Notificaciones', route: 'dashboard', icon: Bell, badge: '4' },
+      { id: 'notifications', label: 'Notificaciones', route: 'dashboard', icon: Bell, isNotification: true },
     ],
   },
   {
@@ -58,30 +50,19 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'editor', label: 'Presupuestos', route: 'editor', icon: FileText },
       { id: 'clients', label: 'Clientes', route: 'clients', icon: Users },
-      { id: 'opportunities', label: 'Oportunidades', route: 'dashboard', icon: Kanban },
-      { id: 'contracts', label: 'Contratos y Plantillas', route: 'editor', icon: FileSignature },
     ],
   },
   {
-    label: 'OBRAS Y PROYECTOS',
+    label: 'OBRAS Y RECURSOS',
     items: [
       { id: 'works', label: 'Mis obras', route: 'works', icon: HardHat },
-      { id: 'planning', label: 'Planificación', route: 'calendar', icon: GanttChart },
-      { id: 'measurements', label: 'Mediciones y Partes', route: 'works', icon: Ruler },
-    ],
-  },
-  {
-    label: 'RECURSOS',
-    items: [
       { id: 'price-base', label: 'Base de precios', route: 'price-base', icon: Database },
-      { id: 'suppliers', label: 'Proveedores e Inventario', route: 'price-base', icon: Package },
     ],
   },
   {
     label: 'FINANZAS',
     items: [
-      { id: 'finance-invoices', label: 'Facturas y Gastos', route: 'finance', icon: Receipt },
-      { id: 'finance-profit', label: 'Rentabilidad', route: 'finance', icon: PieChart },
+      { id: 'finance', label: 'Facturas y Gastos', route: 'finance', icon: PieChart },
     ],
   },
   {
@@ -97,25 +78,87 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     toggleDarkMode,
     activeCompany,
     setActiveCompany,
+    userSettings,
     globalSearch,
     setGlobalSearch,
     user,
     signInWithGoogle,
     signOutUser,
+    budgets,
+    works,
+    invoices,
     showToast,
   } = useObraFlow();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [activeNavId, setActiveNavId] = useState<string>(route);
+
+  const notifications = useMemo(() => {
+    const list: Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      tone: 'error' | 'success' | 'neutral';
+      route: AppRoute;
+      budgetId?: string;
+    }> = [];
+
+    for (const w of works) {
+      if (w.status === 'desviacion' || (w.plannedCost > 0 && w.actualCost > w.plannedCost * 1.08)) {
+        const pct = Math.round(((w.actualCost - w.plannedCost) / Math.max(1, w.plannedCost)) * 100);
+        list.push({
+          id: `notif-work-${w.id}`,
+          title: `Desviación +${pct} % en ${w.code}`,
+          subtitle: `${w.clientName} · ${w.title}`,
+          tone: 'error',
+          route: w.budgetId ? 'editor' : 'works',
+          budgetId: w.budgetId || undefined,
+        });
+      }
+    }
+
+    for (const b of budgets) {
+      if (b.status === 'aceptado') {
+        list.push({
+          id: `notif-bud-${b.id}`,
+          title: `Presupuesto ${b.code} aceptado`,
+          subtitle: `${b.clientName}${b.clientSignedName ? ` · Firmado por ${b.clientSignedName}` : ''}`,
+          tone: 'success',
+          route: 'editor',
+          budgetId: b.id,
+        });
+      } else if (b.status === 'visualizado') {
+        list.push({
+          id: `notif-view-${b.id}`,
+          title: `${b.clientName} abrió ${b.code}`,
+          subtitle: b.title,
+          tone: 'neutral',
+          route: 'editor',
+          budgetId: b.id,
+        });
+      }
+    }
+
+    for (const inv of invoices) {
+      if (inv.status === 'pendiente' || inv.status === 'vencida') {
+        list.push({
+          id: `notif-inv-${inv.id}`,
+          title: `Factura ${inv.code} ${inv.status}`,
+          subtitle: `${inv.clientName} · Vence ${inv.dueDate}`,
+          tone: inv.status === 'vencida' ? 'error' : 'neutral',
+          route: 'finance',
+        });
+      }
+    }
+    return list.slice(0, 8);
+  }, [works, budgets, invoices]);
 
   const handleNavClick = (itemId: string, targetRoute: AppRoute) => {
     if (itemId === 'notifications') {
       setNotifOpen((prev) => !prev);
       return;
     }
-    setActiveNavId(itemId);
     setMobileOpen(false);
     navigate(targetRoute);
   };
@@ -151,13 +194,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             type="button"
             onClick={() => setCollapsed((prev) => !prev)}
             aria-label="Plegar menú lateral"
-            className="p-1.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low cursor-pointer"
+            className="p-1.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low cursor-pointer font-label text-label-sm"
           >
-            {collapsed ? (
-              <PanelLeftOpen className="w-4 h-4" />
-            ) : (
-              <PanelLeftClose className="w-4 h-4" />
-            )}
+            {collapsed ? '→' : '←'}
           </button>
         )}
       </div>
@@ -172,11 +211,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             )}
             {group.items.map((item) => {
               const Icon = item.icon;
-              const isActive =
-                route === item.route &&
-                (activeNavId === item.id ||
-                  (item.id === route &&
-                    !group.items.some((sib) => sib.id === activeNavId)));
+              const isActive = !item.isNotification && route === item.route;
+              const badgeCount = item.isNotification ? notifications.length : 0;
 
               return (
                 <button
@@ -194,9 +230,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                     <Icon className="w-4 h-4 shrink-0" />
                     {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
                   </span>
-                  {item.badge && (!collapsed || isMobile) && (
+                  {badgeCount > 0 && (!collapsed || isMobile) && (
                     <span className="px-1.5 py-0.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">
-                      {item.badge}
+                      {badgeCount}
                     </span>
                   )}
                 </button>
@@ -267,7 +303,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               }}
               className="hidden sm:block rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-3 py-1.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
             >
-              {COMPANIES.map((c) => (
+              {userSettings.companies.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -315,97 +351,64 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 type="button"
                 onClick={() => void signInWithGoogle()}
                 title="Conectar cuenta Google para guardar en la nube"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low font-label text-label-md cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low font-label text-label-md cursor-pointer whitespace-nowrap shrink-0"
               >
-                <SafeImage
-                  src={CARLOS_AVATAR_URL}
-                  alt="Carlos Mendoza"
-                  fallbackType="avatar"
-                  className="w-6 h-6 rounded-full object-cover"
-                />
                 <LogIn className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
-                <span className="hidden md:inline">Sincronizar nube</span>
+                <span className="hidden md:inline">Iniciar sesión</span>
               </button>
             )}
           </div>
 
-          {/* Popover de notificaciones */}
+          {/* Popover de notificaciones reales */}
           {notifOpen && (
             <div className="absolute right-6 top-16 z-50 w-80 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-xl shadow-lg p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                  Notificaciones (4)
+                  Notificaciones ({notifications.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => setNotifOpen(false)}
+                  aria-label="Cerrar notificaciones"
                   className="text-light-on-surface-variant hover:text-light-on-surface cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-body text-body-sm">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotifOpen(false);
-                    navigate('editor', 'pre-2026-105');
-                  }}
-                  className="w-full text-left py-2 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container rounded px-1 cursor-pointer"
-                >
-                  <p className="font-medium text-light-error dark:text-dark-error">
-                    Desviación +12 % en OB-2026-041
-                  </p>
-                  <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Antonio García · Reforma cocina
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotifOpen(false);
-                    navigate('editor', 'pre-2026-108');
-                  }}
-                  className="w-full text-left py-2 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container rounded px-1 cursor-pointer"
-                >
-                  <p className="font-medium text-success">
-                    Presupuesto PRE-2026-108 aceptado
-                  </p>
-                  <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Marta Ruiz firmó el portal de cliente
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotifOpen(false);
-                    navigate('editor', 'pre-2026-107');
-                  }}
-                  className="w-full text-left py-2 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container rounded px-1 cursor-pointer"
-                >
-                  <p className="font-medium text-light-on-surface dark:text-dark-on-surface">
-                    Comunidad Colón 14 abrió tu presupuesto
-                  </p>
-                  <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Hace 2 horas · Impermeabilización terraza
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotifOpen(false);
-                    navigate('works');
-                  }}
-                  className="w-full text-left py-2 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container rounded px-1 cursor-pointer"
-                >
-                  <p className="font-medium text-light-on-surface dark:text-dark-on-surface">
-                    2 obras finalizan esta semana
-                  </p>
-                  <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Revisa partes y certificación final
-                  </p>
-                </button>
-              </div>
+              {notifications.length === 0 ? (
+                <p className="font-body text-body-sm text-light-on-surface-variant py-2">
+                  No tienes alertas pendientes.
+                </p>
+              ) : (
+                <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-body text-body-sm">
+                  {notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate(n.route, n.budgetId);
+                      }}
+                      className="w-full text-left py-2 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container rounded px-1 cursor-pointer"
+                    >
+                      <p
+                        className={`font-medium ${
+                          n.tone === 'error'
+                            ? 'text-light-error dark:text-dark-error'
+                            : n.tone === 'success'
+                              ? 'text-success'
+                              : 'text-light-on-surface dark:text-dark-on-surface'
+                        }`}
+                      >
+                        {n.title}
+                      </p>
+                      <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                        {n.subtitle}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </header>

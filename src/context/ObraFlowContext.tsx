@@ -15,6 +15,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -30,24 +31,35 @@ import {
   COMPANIES,
   INITIAL_EXPENSE_TICKETS,
   createSeedBudgets,
+  createSeedCalendarEvents,
   createSeedClients,
+  createSeedInvoices,
   createSeedPriceCatalog,
   createSeedWorks,
 } from '@/src/data/seedData';
-import { computeBudgetFinancials } from '@/src/lib/formatters';
+import {
+  addDaysDateEs,
+  computeBudgetFinancials,
+  formatDateEs,
+} from '@/src/lib/formatters';
 import type {
   AppRoute,
   Budget,
+  BudgetAttachment,
   BudgetChapter,
   BudgetItem,
   BudgetStatus,
+  CalendarEvent,
   Client,
   ExpenseTicket,
+  Invoice,
+  InvoiceStatus,
   PriceCatalogItem,
+  UserCompanySettings,
   WorkProject,
 } from '@/src/types/obraflow';
 
-const LOCAL_STORAGE_KEY = 'obraflow_workspace_v1';
+const LOCAL_STORAGE_KEY = 'obraflow_workspace_v2';
 
 interface LocalWorkspaceSnapshot {
   budgets: Budget[];
@@ -55,8 +67,48 @@ interface LocalWorkspaceSnapshot {
   works: WorkProject[];
   priceCatalog: PriceCatalogItem[];
   tickets: ExpenseTicket[];
-  activeCompany: string;
+  invoices: Invoice[];
+  events: CalendarEvent[];
+  settings: UserCompanySettings;
   activeBudgetId: string;
+}
+
+const DEFAULT_SETTINGS: UserCompanySettings = {
+  companies: [...COMPANIES],
+  activeCompany: COMPANIES[0],
+  defaultVatRate: 10,
+  nif: '',
+  address: '',
+  phone: '',
+  subscriptionPlan: 'Plan Profesional',
+  subscriptionStatus: 'demo',
+};
+
+function createUid(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatFirestoreDate(ts: unknown, fallback = formatDateEs()): string {
+  if (ts instanceof Timestamp) {
+    return formatDateEs(ts.toDate());
+  }
+  if (ts && typeof ts === 'object' && 'toDate' in ts && typeof (ts as { toDate: () => Date }).toDate === 'function') {
+    return formatDateEs((ts as { toDate: () => Date }).toDate());
+  }
+  return fallback;
+}
+
+function formatFirestoreIso(ts: unknown): string | undefined {
+  if (ts instanceof Timestamp) {
+    return ts.toDate().toISOString();
+  }
+  if (ts && typeof ts === 'object' && 'toDate' in ts && typeof (ts as { toDate: () => Date }).toDate === 'function') {
+    return (ts as { toDate: () => Date }).toDate().toISOString();
+  }
+  return undefined;
 }
 
 function loadLocalSnapshot(): LocalWorkspaceSnapshot {
@@ -64,7 +116,7 @@ function loadLocalSnapshot(): LocalWorkspaceSnapshot {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<LocalWorkspaceSnapshot>;
-      if (Array.isArray(parsed.budgets) && parsed.budgets.length > 0) {
+      if (Array.isArray(parsed.budgets)) {
         return {
           budgets: parsed.budgets,
           clients: Array.isArray(parsed.clients) ? parsed.clients : createSeedClients(),
@@ -73,8 +125,10 @@ function loadLocalSnapshot(): LocalWorkspaceSnapshot {
             ? parsed.priceCatalog
             : createSeedPriceCatalog(),
           tickets: Array.isArray(parsed.tickets) ? parsed.tickets : INITIAL_EXPENSE_TICKETS,
-          activeCompany: parsed.activeCompany || COMPANIES[0],
-          activeBudgetId: parsed.activeBudgetId || parsed.budgets[0].id,
+          invoices: Array.isArray(parsed.invoices) ? parsed.invoices : createSeedInvoices(),
+          events: Array.isArray(parsed.events) ? parsed.events : createSeedCalendarEvents(),
+          settings: parsed.settings ? { ...DEFAULT_SETTINGS, ...parsed.settings } : DEFAULT_SETTINGS,
+          activeBudgetId: parsed.activeBudgetId || parsed.budgets[0]?.id || '',
         };
       }
     }
@@ -88,13 +142,49 @@ function loadLocalSnapshot(): LocalWorkspaceSnapshot {
     works: createSeedWorks(),
     priceCatalog: createSeedPriceCatalog(),
     tickets: INITIAL_EXPENSE_TICKETS,
-    activeCompany: COMPANIES[0],
-    activeBudgetId: initialBudgets[0].id,
+    invoices: createSeedInvoices(),
+    events: createSeedCalendarEvents(),
+    settings: DEFAULT_SETTINGS,
+    activeBudgetId: initialBudgets[0]?.id || '',
   };
+}
+
+const ROUTE_TO_HASH: Record<AppRoute, string> = {
+  landing: '#/',
+  dashboard: '#/panel',
+  'ai-generator': '#/ia',
+  editor: '#/presupuesto',
+  clients: '#/clientes',
+  works: '#/obras',
+  'price-base': '#/precios',
+  finance: '#/finanzas',
+  calendar: '#/calendario',
+  settings: '#/configuracion',
+  portal: '#/portal',
+};
+
+function parseHashLocation(): { route: AppRoute; budgetId?: string; portalToken?: string } {
+  const hash = window.location.hash || '#/';
+  const clean = hash.replace(/^#/, '');
+  if (clean.startsWith('/portal/')) {
+    const token = clean.slice('/portal/'.length).split('/')[0];
+    if (token) return { route: 'portal', portalToken: token };
+  }
+  if (clean.startsWith('/presupuesto/')) {
+    const id = clean.slice('/presupuesto/'.length).split('/')[0];
+    return { route: 'editor', budgetId: id || undefined };
+  }
+  for (const [r, h] of Object.entries(ROUTE_TO_HASH) as Array<[AppRoute, string]>) {
+    if (h === `#${clean}`) {
+      return { route: r };
+    }
+  }
+  return { route: 'landing' };
 }
 
 interface ObraFlowContextValue {
   route: AppRoute;
+  portalToken: string | null;
   navigate: (nextRoute: AppRoute, budgetId?: string) => void;
   darkMode: boolean;
   toggleDarkMode: () => void;
@@ -106,6 +196,8 @@ interface ObraFlowContextValue {
   signOutUser: () => Promise<void>;
   activeCompany: string;
   setActiveCompany: (company: string) => void;
+  userSettings: UserCompanySettings;
+  updateUserSettings: (patch: Partial<UserCompanySettings>) => Promise<void>;
   globalSearch: string;
   setGlobalSearch: (q: string) => void;
   budgets: Budget[];
@@ -116,15 +208,37 @@ interface ObraFlowContextValue {
   works: WorkProject[];
   priceCatalog: PriceCatalogItem[];
   tickets: ExpenseTicket[];
+  invoices: Invoice[];
+  events: CalendarEvent[];
   saveBudget: (updated: Budget) => Promise<void>;
   createNewBudget: (newBudget: Budget) => Promise<void>;
-  updateBudgetStatus: (budgetId: string, status: BudgetStatus) => Promise<void>;
+  duplicateBudget: (source: Budget) => Promise<Budget>;
+  updateBudgetStatus: (
+    budgetId: string,
+    status: BudgetStatus,
+    signedName?: string
+  ) => Promise<void>;
+  publishClientPortal: (budget: Budget) => Promise<string>;
   deleteBudget: (budgetId: string) => Promise<void>;
   addClient: (client: Omit<Client, 'id' | 'ownerId'>) => Promise<void>;
+  updateClient: (client: Client) => Promise<void>;
+  deleteClient: (clientId: string) => Promise<void>;
   addWorkProject: (work: Omit<WorkProject, 'id' | 'ownerId'>) => Promise<void>;
+  convertBudgetToWork: (budget: Budget) => Promise<WorkProject>;
+  updateWorkProject: (work: WorkProject) => Promise<void>;
   updateWorkProgress: (workId: string, progressPercent: number, actualCost: number) => Promise<void>;
+  deleteWorkProject: (workId: string) => Promise<void>;
   addPriceCatalogItem: (item: Omit<PriceCatalogItem, 'id' | 'ownerId'>) => Promise<void>;
-  addExpenseTicket: (ticket: Omit<ExpenseTicket, 'id'>) => void;
+  updatePriceCatalogItem: (item: PriceCatalogItem) => Promise<void>;
+  deletePriceCatalogItem: (itemId: string) => Promise<void>;
+  addExpenseTicket: (ticket: Omit<ExpenseTicket, 'id' | 'ownerId'>) => Promise<void>;
+  deleteExpenseTicket: (ticketId: string) => Promise<void>;
+  addInvoice: (invoice: Omit<Invoice, 'id' | 'ownerId'>) => Promise<void>;
+  updateInvoiceStatus: (invoiceId: string, status: InvoiceStatus) => Promise<void>;
+  deleteInvoice: (invoiceId: string) => Promise<void>;
+  addCalendarEvent: (ev: Omit<CalendarEvent, 'id' | 'ownerId'>) => Promise<void>;
+  toggleCalendarEvent: (eventId: string) => Promise<void>;
+  deleteCalendarEvent: (eventId: string) => Promise<void>;
   seedCloudDemoData: () => Promise<void>;
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -134,8 +248,10 @@ const ObraFlowContext = createContext<ObraFlowContextValue | null>(null);
 
 export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const initialSnapshot = useState<LocalWorkspaceSnapshot>(() => loadLocalSnapshot())[0];
+  const initialLoc = useState(() => parseHashLocation())[0];
 
-  const [route, setRoute] = useState<AppRoute>('landing');
+  const [route, setRoute] = useState<AppRoute>(initialLoc.route);
+  const [portalToken, setPortalToken] = useState<string | null>(initialLoc.portalToken || null);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('obraflow_theme') === 'dark';
@@ -148,14 +264,18 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
 
-  const [activeCompany, setActiveCompanyState] = useState(initialSnapshot.activeCompany);
+  const [userSettings, setUserSettings] = useState<UserCompanySettings>(initialSnapshot.settings);
   const [globalSearch, setGlobalSearch] = useState('');
   const [budgets, setBudgets] = useState<Budget[]>(initialSnapshot.budgets);
-  const [activeBudgetId, setActiveBudgetId] = useState(initialSnapshot.activeBudgetId);
+  const [activeBudgetId, setActiveBudgetId] = useState(
+    initialLoc.budgetId || initialSnapshot.activeBudgetId
+  );
   const [clients, setClients] = useState<Client[]>(initialSnapshot.clients);
   const [works, setWorks] = useState<WorkProject[]>(initialSnapshot.works);
   const [priceCatalog, setPriceCatalog] = useState<PriceCatalogItem[]>(initialSnapshot.priceCatalog);
   const [tickets, setTickets] = useState<ExpenseTicket[]>(initialSnapshot.tickets);
+  const [invoices, setInvoices] = useState<Invoice[]>(initialSnapshot.invoices);
+  const [events, setEvents] = useState<CalendarEvent[]>(initialSnapshot.events);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -168,7 +288,17 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.clearTimeout(t);
   }, [toastMessage]);
 
-  // Sync dark mode class on <html>
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashLocation();
+      setRoute(parsed.route);
+      if (parsed.portalToken) setPortalToken(parsed.portalToken);
+      if (parsed.budgetId) setActiveBudgetId(parsed.budgetId);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     if (darkMode) {
@@ -183,7 +313,6 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [darkMode]);
 
-  // Persist local demo state when not signed in
   useEffect(() => {
     if (user) return;
     try {
@@ -193,50 +322,83 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         works,
         priceCatalog,
         tickets,
-        activeCompany,
+        invoices,
+        events,
+        settings: userSettings,
         activeBudgetId,
       };
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snap));
     } catch {
       // ignore storage quota
     }
-  }, [user, budgets, clients, works, priceCatalog, tickets, activeCompany, activeBudgetId]);
+  }, [user, budgets, clients, works, priceCatalog, tickets, invoices, events, userSettings, activeBudgetId]);
 
   const loadCloudWorkspace = useCallback(async (uid: string, authUser: User) => {
     setCloudLoading(true);
     setCloudError(null);
     try {
-      // Ensure user profile exists
       const userRef = doc(db, 'users', uid);
       try {
         const userSnap = await getDoc(userRef);
         if (!userSnap.exists()) {
+          const defaultCompany = authUser.displayName
+            ? `Empresa de ${authUser.displayName}`
+            : COMPANIES[0];
           await setDoc(userRef, {
             uid,
             displayName: (authUser.displayName || 'Profesional ObraFlow').slice(0, 100),
             email: (authUser.email || '').slice(0, 160),
-            companyName: COMPANIES[0],
-            activeCompany: COMPANIES[0],
+            companyName: defaultCompany.slice(0, 120),
+            activeCompany: defaultCompany.slice(0, 120),
+            companies: [defaultCompany.slice(0, 120)],
+            defaultVatRate: 10,
+            nif: '',
+            address: '',
+            phone: '',
+            subscriptionPlan: 'Plan Profesional',
+            subscriptionStatus: 'activo',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          setUserSettings({
+            companies: [defaultCompany],
+            activeCompany: defaultCompany,
+            defaultVatRate: 10,
+            nif: '',
+            address: '',
+            phone: '',
+            subscriptionPlan: 'Plan Profesional',
+            subscriptionStatus: 'activo',
+          });
         } else {
           const data = userSnap.data();
-          if (typeof data.activeCompany === 'string') {
-            setActiveCompanyState(data.activeCompany);
-          }
+          const activeComp = typeof data.activeCompany === 'string' ? data.activeCompany : COMPANIES[0];
+          const compList = Array.isArray(data.companies) && data.companies.length > 0
+            ? data.companies.map(String)
+            : [activeComp];
+          setUserSettings({
+            companies: compList.includes(activeComp) ? compList : [activeComp, ...compList],
+            activeCompany: activeComp,
+            defaultVatRate: typeof data.defaultVatRate === 'number' ? data.defaultVatRate : 10,
+            nif: typeof data.nif === 'string' ? data.nif : '',
+            address: typeof data.address === 'string' ? data.address : '',
+            phone: typeof data.phone === 'string' ? data.phone : '',
+            subscriptionPlan:
+              typeof data.subscriptionPlan === 'string' ? data.subscriptionPlan : 'Plan Profesional',
+            subscriptionStatus:
+              typeof data.subscriptionStatus === 'string' ? data.subscriptionStatus : 'activo',
+          });
         }
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
       }
 
-      // Load budgets + chapters + items
       let loadedBudgets: Budget[] = [];
       try {
         const bQuery = query(
           collection(db, 'budgets'),
           where('ownerId', '==', uid),
-          limit(30)
+          limit(50)
         );
         const bSnap = await getDocs(bQuery);
         loadedBudgets = await Promise.all(
@@ -247,14 +409,14 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 query(
                   collection(db, 'budgets', bDoc.id, 'chapters'),
                   where('ownerId', '==', uid),
-                  limit(50)
+                  limit(80)
                 )
               ),
               getDocs(
                 query(
                   collection(db, 'budgets', bDoc.id, 'items'),
                   where('ownerId', '==', uid),
-                  limit(100)
+                  limit(250)
                 )
               ),
             ]);
@@ -291,6 +453,31 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               }))
               .sort((a, b) => a.sortOrder - b.sortOrder);
 
+            let status = (bData.status as BudgetStatus) || 'borrador';
+            let clientSignedName = typeof bData.clientSignedName === 'string' ? bData.clientSignedName : undefined;
+            let clientSignedAt = typeof bData.clientSignedAt === 'string' ? bData.clientSignedAt : undefined;
+            const shareToken = typeof bData.shareToken === 'string' ? bData.shareToken : undefined;
+
+            // Sync remote client acceptance from publicPortals if signed
+            if (shareToken && status !== 'aceptado' && status !== 'finalizado') {
+              try {
+                const portalSnap = await getDoc(doc(db, 'publicPortals', shareToken));
+                if (portalSnap.exists() && portalSnap.data().status === 'aceptado') {
+                  status = 'aceptado';
+                  clientSignedName = String(portalSnap.data().clientSignedName || '');
+                  clientSignedAt = String(portalSnap.data().clientSignedAt || '');
+                  await updateDoc(doc(db, 'budgets', bDoc.id), {
+                    status: 'aceptado',
+                    clientSignedName,
+                    clientSignedAt,
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              } catch {
+                // ignore portal sync error
+              }
+            }
+
             return {
               id: bDoc.id,
               ownerId: uid,
@@ -300,7 +487,7 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               clientAddress: String(bData.clientAddress || ''),
               clientPhone: String(bData.clientPhone || ''),
               validityDate: String(bData.validityDate || ''),
-              status: (bData.status as BudgetStatus) || 'borrador',
+              status,
               qualityTier: bData.qualityTier || 'estandar',
               ivaRate: Number(bData.ivaRate ?? 10),
               indirectRate: Number(bData.indirectRate ?? 5),
@@ -318,7 +505,14 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               versionLabel: String(bData.versionLabel || 'v1.0'),
               companyName: String(bData.companyName || COMPANIES[0]),
               notes: String(bData.notes || ''),
-              dateLabel: '08/12/2026',
+              dateLabel: formatFirestoreDate(bData.createdAt),
+              createdAtIso: formatFirestoreIso(bData.createdAt),
+              clientSignedName,
+              clientSignedAt,
+              shareToken,
+              attachments: Array.isArray(bData.attachments)
+                ? (bData.attachments as BudgetAttachment[])
+                : [],
               chapters,
               items,
             };
@@ -328,25 +522,31 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleFirestoreError(err, OperationType.LIST, 'budgets');
       }
 
-      // Load clients, works, priceItems
-      const [cSnap, wSnap, pSnap] = await Promise.all([
-        getDocs(query(collection(db, 'clients'), where('ownerId', '==', uid), limit(50))).catch(
+      const [cSnap, wSnap, pSnap, tSnap, iSnap, eSnap] = await Promise.all([
+        getDocs(query(collection(db, 'clients'), where('ownerId', '==', uid), limit(100))).catch(
           (err) => handleFirestoreError(err, OperationType.LIST, 'clients')
         ),
-        getDocs(query(collection(db, 'works'), where('ownerId', '==', uid), limit(50))).catch(
+        getDocs(query(collection(db, 'works'), where('ownerId', '==', uid), limit(100))).catch(
           (err) => handleFirestoreError(err, OperationType.LIST, 'works')
         ),
-        getDocs(query(collection(db, 'priceItems'), where('ownerId', '==', uid), limit(50))).catch(
+        getDocs(query(collection(db, 'priceItems'), where('ownerId', '==', uid), limit(100))).catch(
           (err) => handleFirestoreError(err, OperationType.LIST, 'priceItems')
+        ),
+        getDocs(query(collection(db, 'tickets'), where('ownerId', '==', uid), limit(100))).catch(
+          () => ({ docs: [] })
+        ),
+        getDocs(query(collection(db, 'invoices'), where('ownerId', '==', uid), limit(100))).catch(
+          () => ({ docs: [] })
+        ),
+        getDocs(query(collection(db, 'events'), where('ownerId', '==', uid), limit(100))).catch(
+          () => ({ docs: [] })
         ),
       ]);
 
       setBudgets(loadedBudgets);
-      if (loadedBudgets.length > 0) {
-        setActiveBudgetId(loadedBudgets[0].id);
-      } else {
-        setActiveBudgetId('');
-      }
+      setActiveBudgetId((prev) =>
+        prev && loadedBudgets.some((b) => b.id === prev) ? prev : loadedBudgets[0]?.id || ''
+      );
 
       setClients(
         cSnap.docs.map((d) => ({
@@ -396,6 +596,56 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           vatRate: Number(d.data().vatRate ?? 10),
         }))
       );
+
+      setTickets(
+        tSnap.docs.map((d) => ({
+          id: d.id,
+          ownerId: uid,
+          supplier: String(d.data().supplier || ''),
+          date: String(d.data().date || ''),
+          concept: String(d.data().concept || ''),
+          category: String(d.data().category || ''),
+          totalAmount: Number(d.data().totalAmount || 0),
+          vatAmount: Number(d.data().vatAmount || 0),
+          workId: typeof d.data().workId === 'string' ? d.data().workId : undefined,
+          workCode: typeof d.data().workCode === 'string' ? d.data().workCode : undefined,
+        }))
+      );
+
+      setInvoices(
+        iSnap.docs.map((d) => ({
+          id: d.id,
+          ownerId: uid,
+          code: String(d.data().code || ''),
+          budgetId: typeof d.data().budgetId === 'string' ? d.data().budgetId : undefined,
+          workId: typeof d.data().workId === 'string' ? d.data().workId : undefined,
+          clientName: String(d.data().clientName || ''),
+          clientNif: String(d.data().clientNif || ''),
+          issueDate: String(d.data().issueDate || ''),
+          dueDate: String(d.data().dueDate || ''),
+          subtotal: Number(d.data().subtotal || 0),
+          vatAmount: Number(d.data().vatAmount || 0),
+          totalWithVat: Number(d.data().totalWithVat || 0),
+          status: (d.data().status as InvoiceStatus) || 'pendiente',
+          notes: String(d.data().notes || ''),
+        }))
+      );
+
+      setEvents(
+        eSnap.docs.map((d) => ({
+          id: d.id,
+          ownerId: uid,
+          title: String(d.data().title || ''),
+          date: String(d.data().date || ''),
+          time: String(d.data().time || ''),
+          type: d.data().type || 'visita',
+          workId: typeof d.data().workId === 'string' ? d.data().workId : undefined,
+          clientName: typeof d.data().clientName === 'string' ? d.data().clientName : undefined,
+          address: typeof d.data().address === 'string' ? d.data().address : undefined,
+          notes: typeof d.data().notes === 'string' ? d.data().notes : undefined,
+          completed: Boolean(d.data().completed),
+        }))
+      );
     } catch (err) {
       setCloudError(err instanceof Error ? err.message : 'Error cargando datos de Firestore.');
     } finally {
@@ -415,7 +665,11 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setClients(snap.clients);
         setWorks(snap.works);
         setPriceCatalog(snap.priceCatalog);
-        setActiveBudgetId(snap.activeBudgetId);
+        setTickets(snap.tickets);
+        setInvoices(snap.invoices);
+        setEvents(snap.events);
+        setUserSettings(snap.settings);
+        setActiveBudgetId((prev) => prev || snap.activeBudgetId);
       }
     });
     return unsub;
@@ -426,6 +680,13 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setActiveBudgetId(budgetId);
     }
     setRoute(nextRoute);
+    const nextHash =
+      nextRoute === 'editor' && budgetId
+        ? `#/presupuesto/${budgetId}`
+        : ROUTE_TO_HASH[nextRoute];
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -438,51 +699,75 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const cred = await signInWithPopup(auth, googleProvider);
       showToast(`Sesión iniciada como ${cred.user.displayName || cred.user.email}`);
       if (route === 'landing') {
-        setRoute('dashboard');
+        navigate('dashboard');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.';
       showToast(msg);
     }
-  }, [route, showToast]);
+  }, [route, navigate, showToast]);
 
   const signOutUser = useCallback(async () => {
     await signOut(auth);
     showToast('Sesión cerrada. Modo demostración local activo.');
-    setRoute('landing');
-  }, [showToast]);
+    navigate('landing');
+  }, [navigate, showToast]);
 
-  const setActiveCompany = useCallback(
-    (company: string) => {
-      setActiveCompanyState(company);
-      if (user && user.emailVerified) {
-        const userRef = doc(db, 'users', user.uid);
-        void updateDoc(userRef, {
-          activeCompany: company.slice(0, 120),
-          updatedAt: serverTimestamp(),
-        }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`));
-      }
+  const updateUserSettings = useCallback(
+    async (patch: Partial<UserCompanySettings>) => {
+      setUserSettings((prev) => {
+        const next = { ...prev, ...patch };
+        if (next.activeCompany && !next.companies.includes(next.activeCompany)) {
+          next.companies = [next.activeCompany, ...next.companies];
+        }
+        if (user && user.emailVerified) {
+          const userRef = doc(db, 'users', user.uid);
+          void updateDoc(userRef, {
+            activeCompany: next.activeCompany.slice(0, 120),
+            companyName: next.activeCompany.slice(0, 120),
+            companies: next.companies.slice(0, 20),
+            defaultVatRate: next.defaultVatRate,
+            nif: next.nif.slice(0, 32),
+            address: next.address.slice(0, 240),
+            phone: next.phone.slice(0, 40),
+            updatedAt: serverTimestamp(),
+          }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`));
+        }
+        return next;
+      });
     },
     [user]
   );
 
-  const persistBudgetTreeToFirestore = useCallback(
-    async (uid: string, budget: Budget) => {
-      const financials = computeBudgetFinancials(
-        budget.items,
-        budget.transportCost,
-        budget.subcontractCost,
-        budget.indirectRate,
-        budget.ivaRate
-      );
+  const setActiveCompany = useCallback(
+    (company: string) => {
+      void updateUserSettings({ activeCompany: company });
+    },
+    [updateUserSettings]
+  );
 
-      const budgetRef = doc(db, 'budgets', budget.id);
-      const existingSnap = await getDoc(budgetRef).catch((err) =>
-        handleFirestoreError(err, OperationType.GET, `budgets/${budget.id}`)
-      );
+  const persistBudgetTreeToFirestore = useCallback(async (uid: string, budget: Budget) => {
+    const financials = computeBudgetFinancials(
+      budget.items,
+      budget.transportCost,
+      budget.subcontractCost,
+      budget.indirectRate,
+      budget.ivaRate
+    );
 
-      const batch = writeBatch(db);
-      if (!existingSnap.exists()) {
+    const budgetRef = doc(db, 'budgets', budget.id);
+    const existingSnap = await getDoc(budgetRef).catch((err) =>
+      handleFirestoreError(err, OperationType.GET, `budgets/${budget.id}`)
+    );
+
+    if (existingSnap.exists() && existingSnap.data().status === 'finalizado') {
+      return;
+    }
+
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+
+    if (!existingSnap.exists()) {
+      ops.push((batch) =>
         batch.set(budgetRef, {
           ownerId: uid,
           code: budget.code.slice(0, 32),
@@ -509,10 +794,13 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           versionLabel: budget.versionLabel.slice(0, 32),
           companyName: budget.companyName.slice(0, 120),
           notes: budget.notes.slice(0, 2000),
+          attachments: (budget.attachments || []).slice(0, 10),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
-      } else {
+        })
+      );
+    } else {
+      ops.push((batch) =>
         batch.update(budgetRef, {
           title: budget.title.slice(0, 180),
           clientName: budget.clientName.slice(0, 120),
@@ -533,37 +821,41 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           versionLabel: budget.versionLabel.slice(0, 32),
           companyName: budget.companyName.slice(0, 120),
           notes: budget.notes.slice(0, 2000),
+          attachments: (budget.attachments || []).slice(0, 10),
           updatedAt: serverTimestamp(),
-        });
-      }
-
-      // Sync chapters
-      const existingChSnap = await getDocs(
-        query(
-          collection(db, 'budgets', budget.id, 'chapters'),
-          where('ownerId', '==', uid),
-          limit(50)
-        )
-      ).catch((err) =>
-        handleFirestoreError(err, OperationType.LIST, `budgets/${budget.id}/chapters`)
+        })
       );
-      const nextChIds = new Set(budget.chapters.map((c) => c.id));
-      for (const chDoc of existingChSnap.docs) {
-        if (!nextChIds.has(chDoc.id)) {
-          batch.delete(chDoc.ref);
-        }
+    }
+
+    const existingChSnap = await getDocs(
+      query(
+        collection(db, 'budgets', budget.id, 'chapters'),
+        where('ownerId', '==', uid),
+        limit(100)
+      )
+    ).catch((err) =>
+      handleFirestoreError(err, OperationType.LIST, `budgets/${budget.id}/chapters`)
+    );
+    const nextChIds = new Set(budget.chapters.map((c) => c.id));
+    for (const chDoc of existingChSnap.docs) {
+      if (!nextChIds.has(chDoc.id)) {
+        ops.push((batch) => batch.delete(chDoc.ref));
       }
-      const existingChIds = new Set(existingChSnap.docs.map((d) => d.id));
-      for (const ch of budget.chapters) {
-        const chRef = doc(db, 'budgets', budget.id, 'chapters', ch.id);
-        if (existingChIds.has(ch.id)) {
+    }
+    const existingChIds = new Set(existingChSnap.docs.map((d) => d.id));
+    for (const ch of budget.chapters) {
+      const chRef = doc(db, 'budgets', budget.id, 'chapters', ch.id);
+      if (existingChIds.has(ch.id)) {
+        ops.push((batch) =>
           batch.update(chRef, {
             code: ch.code.slice(0, 16),
             name: ch.name.slice(0, 120),
             sortOrder: ch.sortOrder,
             updatedAt: serverTimestamp(),
-          });
-        } else {
+          })
+        );
+      } else {
+        ops.push((batch) =>
           batch.set(chRef, {
             budgetId: budget.id,
             ownerId: uid,
@@ -572,30 +864,31 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             sortOrder: ch.sortOrder,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
-          });
-        }
+          })
+        );
       }
+    }
 
-      // Sync items
-      const existingItemSnap = await getDocs(
-        query(
-          collection(db, 'budgets', budget.id, 'items'),
-          where('ownerId', '==', uid),
-          limit(100)
-        )
-      ).catch((err) =>
-        handleFirestoreError(err, OperationType.LIST, `budgets/${budget.id}/items`)
-      );
-      const nextItemIds = new Set(budget.items.map((i) => i.id));
-      for (const itDoc of existingItemSnap.docs) {
-        if (!nextItemIds.has(itDoc.id)) {
-          batch.delete(itDoc.ref);
-        }
+    const existingItemSnap = await getDocs(
+      query(
+        collection(db, 'budgets', budget.id, 'items'),
+        where('ownerId', '==', uid),
+        limit(300)
+      )
+    ).catch((err) =>
+      handleFirestoreError(err, OperationType.LIST, `budgets/${budget.id}/items`)
+    );
+    const nextItemIds = new Set(budget.items.map((i) => i.id));
+    for (const itDoc of existingItemSnap.docs) {
+      if (!nextItemIds.has(itDoc.id)) {
+        ops.push((batch) => batch.delete(itDoc.ref));
       }
-      const existingItemIds = new Set(existingItemSnap.docs.map((d) => d.id));
-      for (const item of budget.items) {
-        const itemRef = doc(db, 'budgets', budget.id, 'items', item.id);
-        if (existingItemIds.has(item.id)) {
+    }
+    const existingItemIds = new Set(existingItemSnap.docs.map((d) => d.id));
+    for (const item of budget.items) {
+      const itemRef = doc(db, 'budgets', budget.id, 'items', item.id);
+      if (existingItemIds.has(item.id)) {
+        ops.push((batch) =>
           batch.update(itemRef, {
             chapterId: item.chapterId,
             code: item.code.slice(0, 24),
@@ -610,8 +903,10 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             isOptional: Boolean(item.isOptional),
             sortOrder: Number(item.sortOrder),
             updatedAt: serverTimestamp(),
-          });
-        } else {
+          })
+        );
+      } else {
+        ops.push((batch) =>
           batch.set(itemRef, {
             budgetId: budget.id,
             ownerId: uid,
@@ -630,19 +925,26 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             sortOrder: Number(item.sortOrder),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
-          });
-        }
+          })
+        );
       }
+    }
 
+    // Commit in chunks of 400 to stay safely below Firestore's 500-op batch limit
+    for (let i = 0; i < ops.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const op of ops.slice(i, i + 400)) {
+        op(batch);
+      }
       await batch.commit().catch((err) =>
         handleFirestoreError(err, OperationType.WRITE, `budgets/${budget.id}`)
       );
-    },
-    []
-  );
+    }
+  }, []);
 
   const saveBudget = useCallback(
     async (updated: Budget) => {
+      if (updated.status === 'finalizado') return;
       const financials = computeBudgetFinancials(
         updated.items,
         updated.transportCost,
@@ -679,9 +981,12 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         newBudget.ivaRate
       );
       const ownerId = user?.uid || 'demo-user';
+      const today = formatDateEs();
       const normalized: Budget = {
         ...newBudget,
         ownerId,
+        dateLabel: newBudget.dateLabel || today,
+        createdAtIso: newBudget.createdAtIso || new Date().toISOString(),
         chapters: newBudget.chapters.map((c) => ({ ...c, ownerId, budgetId: newBudget.id })),
         items: newBudget.items.map((i) => ({ ...i, ownerId, budgetId: newBudget.id })),
         totalLabor: Number(financials.totalLabor.toFixed(2)),
@@ -703,16 +1008,156 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [user, persistBudgetTreeToFirestore, showToast]
   );
 
+  const duplicateBudget = useCallback(
+    async (source: Budget): Promise<Budget> => {
+      const newId = createUid('pre');
+      const year = new Date().getFullYear();
+      const num = 100 + budgets.length + 1;
+      const today = formatDateEs();
+      const chMap = new Map<string, string>();
+      const chapters: BudgetChapter[] = source.chapters.map((c, idx) => {
+        const nextChId = createUid(`ch${idx + 1}`);
+        chMap.set(c.id, nextChId);
+        return { ...c, id: nextChId, budgetId: newId };
+      });
+      const items: BudgetItem[] = source.items.map((it, idx) => ({
+        ...it,
+        id: createUid(`it${idx + 1}`),
+        budgetId: newId,
+        chapterId: chMap.get(it.chapterId) || chapters[0]?.id || '',
+      }));
+
+      const clone: Budget = {
+        ...source,
+        id: newId,
+        code: `PRE-${year}-${num}`,
+        title: `${source.title} (Copia)`,
+        status: 'borrador',
+        dateLabel: today,
+        validityDate: addDaysDateEs(15),
+        versionLabel: `v1.0 (${today})`,
+        createdAtIso: new Date().toISOString(),
+        clientSignedName: undefined,
+        clientSignedAt: undefined,
+        shareToken: undefined,
+        chapters,
+        items,
+      };
+      await createNewBudget(clone);
+      return clone;
+    },
+    [budgets.length, createNewBudget]
+  );
+
   const updateBudgetStatus = useCallback(
-    async (budgetId: string, status: BudgetStatus) => {
-      setBudgets((prev) => prev.map((b) => (b.id === budgetId ? { ...b, status } : b)));
+    async (budgetId: string, status: BudgetStatus, signedName?: string) => {
+      const signedAt = signedName ? new Date().toISOString() : undefined;
+      setBudgets((prev) =>
+        prev.map((b) =>
+          b.id === budgetId
+            ? {
+                ...b,
+                status,
+                ...(signedName ? { clientSignedName: signedName, clientSignedAt: signedAt } : {}),
+              }
+            : b
+        )
+      );
       if (user && user.emailVerified) {
         const ref = doc(db, 'budgets', budgetId);
         await updateDoc(ref, {
           status,
+          ...(signedName
+            ? { clientSignedName: signedName.slice(0, 120), clientSignedAt: signedAt }
+            : {}),
           updatedAt: serverTimestamp(),
         }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, `budgets/${budgetId}`));
       }
+    },
+    [user]
+  );
+
+  const publishClientPortal = useCallback(
+    async (budget: Budget): Promise<string> => {
+      const token = budget.shareToken || createUid('portal');
+      const financials = computeBudgetFinancials(
+        budget.items,
+        budget.transportCost,
+        budget.subcontractCost,
+        budget.indirectRate,
+        budget.ivaRate
+      );
+      const clientSafePayload = {
+        ownerId: user?.uid || budget.ownerId,
+        budgetId: budget.id,
+        code: budget.code,
+        title: budget.title,
+        companyName: budget.companyName,
+        clientName: budget.clientName,
+        clientAddress: budget.clientAddress,
+        clientPhone: budget.clientPhone,
+        dateLabel: budget.dateLabel,
+        validityDate: budget.validityDate,
+        qualityTier: budget.qualityTier,
+        ivaRate: budget.ivaRate,
+        notes: budget.notes,
+        status: budget.status === 'borrador' ? 'enviado' : budget.status,
+        subtotal: Number(financials.subtotal.toFixed(2)),
+        vatAmount: Number(financials.vatAmount.toFixed(2)),
+        totalWithVat: Number(financials.totalWithVat.toFixed(2)),
+        clientSignedName: budget.clientSignedName || '',
+        clientSignedAt: budget.clientSignedAt || '',
+        chapters: budget.chapters.map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          sortOrder: c.sortOrder,
+        })),
+        items: budget.items.map((it) => ({
+          id: it.id,
+          chapterId: it.chapterId,
+          code: it.code,
+          title: it.title,
+          description: it.description,
+          unit: it.unit,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          vatRate: it.vatRate,
+          isOptional: it.isOptional,
+        })),
+      };
+
+      setBudgets((prev) =>
+        prev.map((b) =>
+          b.id === budget.id
+            ? { ...b, shareToken: token, status: b.status === 'borrador' ? 'enviado' : b.status }
+            : b
+        )
+      );
+
+      if (user && user.emailVerified) {
+        const portalRef = doc(db, 'publicPortals', token);
+        const existingPortal = await getDoc(portalRef).catch(() => null);
+        if (!existingPortal || !existingPortal.exists()) {
+          await setDoc(portalRef, {
+            ...clientSafePayload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(portalRef, {
+            ...clientSafePayload,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await updateDoc(doc(db, 'budgets', budget.id), {
+          shareToken: token,
+          status: budget.status === 'borrador' ? 'enviado' : budget.status,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined);
+      }
+
+      return `${window.location.origin}/#/portal/${token}`;
     },
     [user]
   );
@@ -727,7 +1172,15 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return next;
       });
       if (user && user.emailVerified) {
-        await deleteDoc(doc(db, 'budgets', budgetId)).catch((err) =>
+        const [chSnap, itSnap] = await Promise.all([
+          getDocs(query(collection(db, 'budgets', budgetId, 'chapters'), where('ownerId', '==', user.uid))),
+          getDocs(query(collection(db, 'budgets', budgetId, 'items'), where('ownerId', '==', user.uid))),
+        ]);
+        const batch = writeBatch(db);
+        for (const d of chSnap.docs) batch.delete(d.ref);
+        for (const d of itSnap.docs) batch.delete(d.ref);
+        batch.delete(doc(db, 'budgets', budgetId));
+        await batch.commit().catch((err) =>
           handleFirestoreError(err, OperationType.DELETE, `budgets/${budgetId}`)
         );
       }
@@ -738,7 +1191,7 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const addClient = useCallback(
     async (clientInput: Omit<Client, 'id' | 'ownerId'>) => {
-      const id = `cli-${Date.now()}`;
+      const id = createUid('cli');
       const ownerId = user?.uid || 'demo-user';
       const next: Client = { id, ownerId, ...clientInput };
       setClients((prev) => [next, ...prev]);
@@ -754,9 +1207,41 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [user, showToast]
   );
 
+  const updateClient = useCallback(
+    async (client: Client) => {
+      setClients((prev) => prev.map((c) => (c.id === client.id ? client : c)));
+      if (user && user.emailVerified) {
+        await updateDoc(doc(db, 'clients', client.id), {
+          name: client.name.slice(0, 120),
+          email: client.email.slice(0, 160),
+          phone: client.phone.slice(0, 40),
+          address: client.address.slice(0, 240),
+          nif: client.nif.slice(0, 32),
+          notes: client.notes.slice(0, 1000),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, `clients/${client.id}`));
+      }
+      showToast(`Cliente ${client.name} actualizado`);
+    },
+    [user, showToast]
+  );
+
+  const deleteClient = useCallback(
+    async (clientId: string) => {
+      setClients((prev) => prev.filter((c) => c.id !== clientId));
+      if (user && user.emailVerified) {
+        await deleteDoc(doc(db, 'clients', clientId)).catch((err) =>
+          handleFirestoreError(err, OperationType.DELETE, `clients/${clientId}`)
+        );
+      }
+      showToast('Cliente eliminado');
+    },
+    [user, showToast]
+  );
+
   const addWorkProject = useCallback(
     async (workInput: Omit<WorkProject, 'id' | 'ownerId'>) => {
-      const id = `ob-${Date.now()}`;
+      const id = createUid('ob');
       const ownerId = user?.uid || 'demo-user';
       const next: WorkProject = { id, ownerId, ...workInput };
       setWorks((prev) => [next, ...prev]);
@@ -768,6 +1253,68 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }).catch((err) => handleFirestoreError(err, OperationType.CREATE, `works/${id}`));
       }
       showToast(`Obra ${next.code} creada`);
+    },
+    [user, showToast]
+  );
+
+  const convertBudgetToWork = useCallback(
+    async (budget: Budget): Promise<WorkProject> => {
+      const existing = works.find((w) => w.budgetId === budget.id);
+      if (existing) {
+        showToast(`Ya existe la obra ${existing.code} para este presupuesto`);
+        return existing;
+      }
+      const id = createUid('ob');
+      const ownerId = user?.uid || 'demo-user';
+      const code = `OB-${new Date().getFullYear()}-${String(works.length + 1).padStart(3, '0')}`;
+      const newWork: WorkProject = {
+        id,
+        ownerId,
+        budgetId: budget.id,
+        code,
+        title: `${budget.title} — ${budget.clientName}`,
+        clientName: budget.clientName,
+        address: budget.clientAddress,
+        status: 'en_curso',
+        progressPercent: 0,
+        plannedCost: Number(budget.totalCost.toFixed(2)),
+        actualCost: 0,
+        quotedTotal: Number(budget.totalWithVat.toFixed(2)),
+        startDate: formatDateEs(),
+        dueDate: addDaysDateEs(30),
+        alertNote: 'Obra iniciada desde presupuesto aceptado.',
+      };
+      setWorks((prev) => [newWork, ...prev]);
+      if (user && user.emailVerified) {
+        await setDoc(doc(db, 'works', id), {
+          ...newWork,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.CREATE, `works/${id}`));
+      }
+      await updateBudgetStatus(budget.id, 'en_obra');
+      showToast(`Obra ${code} creada desde ${budget.code}`);
+      return newWork;
+    },
+    [works, user, updateBudgetStatus, showToast]
+  );
+
+  const updateWorkProject = useCallback(
+    async (work: WorkProject) => {
+      setWorks((prev) => prev.map((w) => (w.id === work.id ? work : w)));
+      if (user && user.emailVerified) {
+        await updateDoc(doc(db, 'works', work.id), {
+          title: work.title.slice(0, 180),
+          clientName: work.clientName.slice(0, 120),
+          address: work.address.slice(0, 240),
+          plannedCost: Number(work.plannedCost),
+          quotedTotal: Number(work.quotedTotal),
+          startDate: work.startDate.slice(0, 32),
+          dueDate: work.dueDate.slice(0, 32),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, `works/${work.id}`));
+      }
+      showToast(`Obra ${work.code} actualizada`);
     },
     [user, showToast]
   );
@@ -785,7 +1332,9 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const nextAlert =
         nextStatus === 'desviacion'
           ? `Alerta IA: desviación superior al ${Math.round(((actualCost - target.plannedCost) / Math.max(1, target.plannedCost)) * 100)} % sobre el coste previsto.`
-          : 'Ejecución dentro de margen previsto.';
+          : nextStatus === 'finalizada'
+            ? 'Obra finalizada y lista para cierre.'
+            : 'Ejecución dentro de margen previsto.';
 
       setWorks((prev) =>
         prev.map((w) =>
@@ -807,9 +1356,22 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [works, user]
   );
 
+  const deleteWorkProject = useCallback(
+    async (workId: string) => {
+      setWorks((prev) => prev.filter((w) => w.id !== workId));
+      if (user && user.emailVerified) {
+        await deleteDoc(doc(db, 'works', workId)).catch((err) =>
+          handleFirestoreError(err, OperationType.DELETE, `works/${workId}`)
+        );
+      }
+      showToast('Obra eliminada');
+    },
+    [user, showToast]
+  );
+
   const addPriceCatalogItem = useCallback(
     async (itemInput: Omit<PriceCatalogItem, 'id' | 'ownerId'>) => {
-      const id = `cat-${Date.now()}`;
+      const id = createUid('cat');
       const ownerId = user?.uid || 'demo-user';
       const next: PriceCatalogItem = { id, ownerId, ...itemInput };
       setPriceCatalog((prev) => [next, ...prev]);
@@ -825,13 +1387,167 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [user, showToast]
   );
 
+  const updatePriceCatalogItem = useCallback(
+    async (item: PriceCatalogItem) => {
+      setPriceCatalog((prev) => prev.map((p) => (p.id === item.id ? item : p)));
+      if (user && user.emailVerified) {
+        await updateDoc(doc(db, 'priceItems', item.id), {
+          code: item.code.slice(0, 24),
+          chapterName: item.chapterName.slice(0, 120),
+          title: item.title.slice(0, 180),
+          description: item.description.slice(0, 600),
+          unit: item.unit.slice(0, 16),
+          laborCost: Number(item.laborCost),
+          materialCost: Number(item.materialCost),
+          unitPrice: Number(item.unitPrice),
+          vatRate: Number(item.vatRate),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, `priceItems/${item.id}`));
+      }
+      showToast(`Partida ${item.code} actualizada`);
+    },
+    [user, showToast]
+  );
+
+  const deletePriceCatalogItem = useCallback(
+    async (itemId: string) => {
+      setPriceCatalog((prev) => prev.filter((p) => p.id !== itemId));
+      if (user && user.emailVerified) {
+        await deleteDoc(doc(db, 'priceItems', itemId)).catch((err) =>
+          handleFirestoreError(err, OperationType.DELETE, `priceItems/${itemId}`)
+        );
+      }
+      showToast('Partida eliminada de la base de precios');
+    },
+    [user, showToast]
+  );
+
   const addExpenseTicket = useCallback(
-    (ticketInput: Omit<ExpenseTicket, 'id'>) => {
-      const next: ExpenseTicket = { id: `tic-${Date.now()}`, ...ticketInput };
+    async (ticketInput: Omit<ExpenseTicket, 'id' | 'ownerId'>) => {
+      const id = createUid('tic');
+      const ownerId = user?.uid || 'demo-user';
+      const next: ExpenseTicket = { id, ownerId, ...ticketInput };
       setTickets((prev) => [next, ...prev]);
+      if (user && user.emailVerified) {
+        await setDoc(doc(db, 'tickets', id), {
+          ...next,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.CREATE, `tickets/${id}`));
+      }
       showToast(`Ticket de ${next.supplier} contabilizado`);
     },
-    [showToast]
+    [user, showToast]
+  );
+
+  const deleteExpenseTicket = useCallback(
+    async (ticketId: string) => {
+      setTickets((prev) => prev.filter((t) => t.id !== ticketId));
+      if (user && user.emailVerified) {
+        await deleteDoc(doc(db, 'tickets', ticketId)).catch((err) =>
+          handleFirestoreError(err, OperationType.DELETE, `tickets/${ticketId}`)
+        );
+      }
+      showToast('Gasto eliminado');
+    },
+    [user, showToast]
+  );
+
+  const addInvoice = useCallback(
+    async (invoiceInput: Omit<Invoice, 'id' | 'ownerId'>) => {
+      const id = createUid('fac');
+      const ownerId = user?.uid || 'demo-user';
+      const next: Invoice = { id, ownerId, ...invoiceInput };
+      setInvoices((prev) => [next, ...prev]);
+      if (user && user.emailVerified) {
+        await setDoc(doc(db, 'invoices', id), {
+          ...next,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.CREATE, `invoices/${id}`));
+      }
+      showToast(`Factura ${next.code} emitida`);
+    },
+    [user, showToast]
+  );
+
+  const updateInvoiceStatus = useCallback(
+    async (invoiceId: string, status: InvoiceStatus) => {
+      setInvoices((prev) => prev.map((inv) => (inv.id === invoiceId ? { ...inv, status } : inv)));
+      if (user && user.emailVerified) {
+        const target = invoices.find((i) => i.id === invoiceId);
+        if (target) {
+          await updateDoc(doc(db, 'invoices', invoiceId), {
+            status,
+            updatedAt: serverTimestamp(),
+          }).catch((err) =>
+            handleFirestoreError(err, OperationType.UPDATE, `invoices/${invoiceId}`)
+          );
+        }
+      }
+      showToast(`Factura marcada como ${status}`);
+    },
+    [invoices, user, showToast]
+  );
+
+  const deleteInvoice = useCallback(
+    async (invoiceId: string) => {
+      setInvoices((prev) => prev.filter((i) => i.id !== invoiceId));
+      if (user && user.emailVerified) {
+        await deleteDoc(doc(db, 'invoices', invoiceId)).catch((err) =>
+          handleFirestoreError(err, OperationType.DELETE, `invoices/${invoiceId}`)
+        );
+      }
+      showToast('Factura eliminada');
+    },
+    [user, showToast]
+  );
+
+  const addCalendarEvent = useCallback(
+    async (evInput: Omit<CalendarEvent, 'id' | 'ownerId'>) => {
+      const id = createUid('ev');
+      const ownerId = user?.uid || 'demo-user';
+      const next: CalendarEvent = { id, ownerId, ...evInput };
+      setEvents((prev) => [...prev, next].sort((a, b) => a.date.localeCompare(b.date)));
+      if (user && user.emailVerified) {
+        await setDoc(doc(db, 'events', id), {
+          ...next,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.CREATE, `events/${id}`));
+      }
+      showToast(`Cita «${next.title}» añadida`);
+    },
+    [user, showToast]
+  );
+
+  const toggleCalendarEvent = useCallback(
+    async (eventId: string) => {
+      const target = events.find((e) => e.id === eventId);
+      if (!target) return;
+      const completed = !target.completed;
+      setEvents((prev) => prev.map((e) => (e.id === eventId ? { ...e, completed } : e)));
+      if (user && user.emailVerified) {
+        await updateDoc(doc(db, 'events', eventId), {
+          completed,
+          updatedAt: serverTimestamp(),
+        }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`));
+      }
+    },
+    [events, user]
+  );
+
+  const deleteCalendarEvent = useCallback(
+    async (eventId: string) => {
+      setEvents((prev) => prev.filter((e) => e.id !== eventId));
+      if (user && user.emailVerified) {
+        await deleteDoc(doc(db, 'events', eventId)).catch((err) =>
+          handleFirestoreError(err, OperationType.DELETE, `events/${eventId}`)
+        );
+      }
+      showToast('Evento eliminado');
+    },
+    [user, showToast]
   );
 
   const seedCloudDemoData = useCallback(async () => {
@@ -887,6 +1603,7 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     <ObraFlowContext.Provider
       value={{
         route,
+        portalToken,
         navigate,
         darkMode,
         toggleDarkMode,
@@ -896,8 +1613,10 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         cloudError,
         signInWithGoogle,
         signOutUser,
-        activeCompany,
+        activeCompany: userSettings.activeCompany,
         setActiveCompany,
+        userSettings,
+        updateUserSettings,
         globalSearch,
         setGlobalSearch,
         budgets,
@@ -908,15 +1627,33 @@ export const ObraFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         works,
         priceCatalog,
         tickets,
+        invoices,
+        events,
         saveBudget,
         createNewBudget,
+        duplicateBudget,
         updateBudgetStatus,
+        publishClientPortal,
         deleteBudget,
         addClient,
+        updateClient,
+        deleteClient,
         addWorkProject,
+        convertBudgetToWork,
+        updateWorkProject,
         updateWorkProgress,
+        deleteWorkProject,
         addPriceCatalogItem,
+        updatePriceCatalogItem,
+        deletePriceCatalogItem,
         addExpenseTicket,
+        deleteExpenseTicket,
+        addInvoice,
+        updateInvoiceStatus,
+        deleteInvoice,
+        addCalendarEvent,
+        toggleCalendarEvent,
+        deleteCalendarEvent,
         seedCloudDemoData,
         toastMessage,
         showToast,

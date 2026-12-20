@@ -14,9 +14,9 @@ import {
   Video,
 } from 'lucide-react';
 import { useObraFlow } from '@/src/context/ObraFlowContext';
-import { BATHROOM_BEFORE_URL } from '@/src/data/seedData';
+import { getAuthHeaders } from '@/src/lib/firebase';
 import { SafeImage } from '@/src/components/SafeImage';
-import { formatEuro } from '@/src/lib/formatters';
+import { addDaysDateEs, formatDateEs, formatEuro } from '@/src/lib/formatters';
 import type {
   AiProposal,
   AiProposalItem,
@@ -127,6 +127,7 @@ export const AiGeneratorView: React.FC = () => {
     navigate,
     activeCompany,
     user,
+    userSettings,
     showToast,
   } = useObraFlow();
 
@@ -140,11 +141,10 @@ export const AiGeneratorView: React.FC = () => {
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
 
   const [isRecording, setIsRecording] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(24);
+  const [recordSeconds, setRecordSeconds] = useState(0);
   const [transcribing, setTranscribing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
@@ -172,7 +172,16 @@ export const AiGeneratorView: React.FC = () => {
     [selectedItems]
   );
 
-  const totalWithVat = subtotalEstimate * 1.1;
+  const vatEstimate = useMemo(
+    () =>
+      selectedItems.reduce(
+        (sum, item) => sum + item.quantity * item.unitPrice * ((item.vatRate || 10) / 100),
+        0
+      ),
+    [selectedItems]
+  );
+
+  const totalWithVat = subtotalEstimate + vatEstimate;
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60)
@@ -196,9 +205,10 @@ export const AiGeneratorView: React.FC = () => {
         reader.readAsDataURL(blob);
       });
 
+      const headers = await getAuthHeaders();
       const resp = await fetch('/api/ai/transcribe-audio', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ mimeType, data: base64 }),
       });
       const data = await resp.json();
@@ -269,7 +279,10 @@ export const AiGeneratorView: React.FC = () => {
         reader.readAsDataURL(file);
       });
       nextList.push({
-        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id:
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? `att-${crypto.randomUUID().slice(0, 8)}`
+            : `att-${Date.now()}`,
         name: file.name,
         mimeType: file.type || 'image/jpeg',
         base64: dataUrl.split(',')[1] || '',
@@ -357,14 +370,15 @@ export const AiGeneratorView: React.FC = () => {
     setErrorMsg(null);
     setGenerating(true);
     try {
+      const headers = await getAuthHeaders();
       const resp = await fetch('/api/ai/generate-budget', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           prompt,
           method: selectedMethod,
           qualityTier,
-          ivaRate: 10,
+          ivaRate: userSettings.defaultVatRate ?? 10,
           images: attachments.map((a) => ({ mimeType: a.mimeType, data: a.base64 })),
         }),
       });
@@ -431,9 +445,12 @@ export const AiGeneratorView: React.FC = () => {
       return;
     }
 
-    const num = 109 + budgets.length;
-    const budgetId = `pre-2026-${num}-${Date.now().toString().slice(-3)}`;
+    const year = new Date().getFullYear();
+    const num = 100 + budgets.length + 1;
+    const budgetId = `pre-${year}-${num}-${Date.now().toString().slice(-3)}`;
     const ownerId = user?.uid || 'demo-user';
+    const today = formatDateEs();
+    const defaultVat = userSettings.defaultVatRate ?? 10;
 
     const usedChapterCodes = Array.from(new Set(selectedItems.map((i) => i.chapterCode)));
     const chapters: BudgetChapter[] = usedChapterCodes.map((chCode, idx) => {
@@ -470,15 +487,15 @@ export const AiGeneratorView: React.FC = () => {
     const newBudget: Budget = {
       id: budgetId,
       ownerId,
-      code: `PRE-2026-${num}`,
+      code: `PRE-${year}-${num}`,
       title: proposal.title,
       clientName: clientName.trim() || 'Cliente por definir',
       clientAddress: 'Pendiente de confirmar dirección',
       clientPhone: '',
-      validityDate: '23/12/2026',
+      validityDate: addDaysDateEs(15),
       status: 'borrador',
       qualityTier,
-      ivaRate: 10,
+      ivaRate: defaultVat,
       indirectRate: 5,
       transportCost: 0,
       subcontractCost: 0,
@@ -491,10 +508,10 @@ export const AiGeneratorView: React.FC = () => {
       aiGenerated: true,
       aiSourceMethod: selectedMethod,
       aiPrompt: prompt,
-      versionLabel: 'v1.0 (08/12/2026)',
+      versionLabel: `v1.0 (${today})`,
       companyName: activeCompany,
       notes: 'Estimación generada con asistente IA de ObraFlow y validada en editor.',
-      dateLabel: '08/12/2026',
+      dateLabel: today,
       chapters,
       items,
     };
@@ -504,7 +521,6 @@ export const AiGeneratorView: React.FC = () => {
   };
 
   const applyTemplateOrDuplicate = (source: 'plantilla' | 'duplicar' | 'solicitud') => {
-    setTemplatePickerOpen(false);
     if (source === 'plantilla') {
       setPrompt(
         'Reforma de cocina de 12 m² con renovación de fontanería, cuadro eléctrico, alicatado porcelánico y mobiliario laminado estándar.'
@@ -585,6 +601,8 @@ export const AiGeneratorView: React.FC = () => {
                     bc3InputRef.current?.click();
                   } else if (m.id === 'Subir fotos' || m.id === 'Planos / PDF') {
                     fileInputRef.current?.click();
+                  } else if (m.id === 'Subir vídeo') {
+                    showToast('Para vídeo de obra, graba un dictado de voz o adjunta capturas clave en fotos.');
                   }
                 }}
                 className={`p-3 rounded-lg text-left flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -638,7 +656,6 @@ export const AiGeneratorView: React.FC = () => {
           >
             Desde solicitud de cliente
           </button>
-          {templatePickerOpen && <span className="sr-only">Selector</span>}
         </div>
       </section>
 
@@ -755,20 +772,7 @@ export const AiGeneratorView: React.FC = () => {
               Fotografías adjuntas (Estado previo)
             </span>
             <div className="grid grid-cols-2 gap-3">
-              {attachments.length === 0 ? (
-                <div className="relative rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
-                  <SafeImage
-                    src={BATHROOM_BEFORE_URL}
-                    alt="Baño actual antes de reforma"
-                    fallbackLabel="Baño actual"
-                    className="w-full h-28 object-cover"
-                  />
-                  <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm">
-                    Baño actual
-                  </span>
-                </div>
-              ) : (
-                attachments.map((att) => (
+              {attachments.map((att) => (
                   <div
                     key={att.id}
                     className="relative rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant"
@@ -793,16 +797,17 @@ export const AiGeneratorView: React.FC = () => {
                       {att.name}
                     </span>
                   </div>
-                ))
-              )}
+                ))}
 
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="h-28 rounded-lg border border-dashed border-light-outline hover:border-light-primary flex flex-col items-center justify-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer"
+                className={`h-28 rounded-lg border border-dashed border-light-outline hover:border-light-primary flex flex-col items-center justify-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer ${
+                  attachments.length === 0 ? 'col-span-2' : ''
+                }`}
               >
                 <Upload className="w-5 h-5" />
-                <span className="font-label text-label-sm">Añadir foto / plano</span>
+                <span className="font-label text-label-sm">Añadir foto / plano (máx. 3)</span>
               </button>
               <input
                 ref={fileInputRef}
@@ -911,7 +916,7 @@ export const AiGeneratorView: React.FC = () => {
               <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
                 {formatEuro(subtotalEstimate)}{' '}
                 <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  + 10 % IVA ({formatEuro(totalWithVat)})
+                  + IVA ({formatEuro(totalWithVat)})
                 </span>
               </p>
             </div>

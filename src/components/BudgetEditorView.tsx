@@ -8,6 +8,9 @@ import {
   Eye,
   EyeOff,
   FolderPlus,
+  HardHat,
+  Link2,
+  Lock,
   Paperclip,
   Plus,
   Redo2,
@@ -15,6 +18,7 @@ import {
   SunMoon,
   Trash2,
   Undo2,
+  Upload,
   X,
 } from 'lucide-react';
 import { useObraFlow } from '@/src/context/ObraFlowContext';
@@ -23,11 +27,12 @@ import { exportBudgetToBc3, exportBudgetToExcelCsv } from '@/src/lib/exportUtils
 import {
   applyQualityTierToBudget,
   computeBudgetFinancials,
+  formatDateEs,
   formatEuro,
   formatNumberEs,
   formatPercent,
 } from '@/src/lib/formatters';
-import type { Budget, BudgetChapter, BudgetItem, QualityTier } from '@/src/types/obraflow';
+import type { Budget, BudgetAttachment, BudgetChapter, BudgetItem, QualityTier } from '@/src/types/obraflow';
 
 export const BudgetEditorView: React.FC = () => {
   const {
@@ -35,7 +40,10 @@ export const BudgetEditorView: React.FC = () => {
     budgets,
     setActiveBudgetId,
     saveBudget,
+    duplicateBudget,
     updateBudgetStatus,
+    publishClientPortal,
+    convertBudgetToWork,
     priceCatalog,
     navigate,
     toggleDarkMode,
@@ -57,6 +65,7 @@ export const BudgetEditorView: React.FC = () => {
   const [newChapterName, setNewChapterName] = useState('');
 
   const saveTimerRef = useRef<number | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setDraft(activeBudget);
@@ -65,7 +74,24 @@ export const BudgetEditorView: React.FC = () => {
     setSelectedChapterId('all');
   }, [activeBudget?.id]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExportOpen(false);
+        setDrawerTab(null);
+        setTiersModalOpen(false);
+        setNewChapterModal(false);
+        setPortalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const isFinalized = draft?.status === 'finalizado';
+
   const scheduleSave = (nextBudget: Budget) => {
+    if (nextBudget.status === 'finalizado') return;
     setSavingState('saving');
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => {
@@ -74,7 +100,12 @@ export const BudgetEditorView: React.FC = () => {
   };
 
   const commitChange = (updater: (curr: Budget) => Budget) => {
-    if (!draft) return;
+    if (!draft || draft.status === 'finalizado') {
+      if (draft?.status === 'finalizado') {
+        showToast('Presupuesto finalizado: duplica una copia para editarlo.');
+      }
+      return;
+    }
     const next = updater(draft);
     setHistory((prev) => [...prev.slice(-24), draft]);
     setFuture([]);
@@ -322,10 +353,19 @@ export const BudgetEditorView: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              void updateBudgetStatus(draft.id, 'enviado');
-              setDraft({ ...draft, status: 'enviado' });
-              setPortalOpen(true);
-              showToast(`Presupuesto ${draft.code} listo para el cliente`);
+              void (async () => {
+                const url = await publishClientPortal(draft);
+                setDraft((prev) =>
+                  prev ? { ...prev, status: prev.status === 'borrador' ? 'enviado' : prev.status } : prev
+                );
+                try {
+                  await navigator.clipboard.writeText(url);
+                  showToast(`Enlace del portal copiado al portapapeles (${draft.code})`);
+                } catch {
+                  showToast(`Portal publicado para ${draft.code}`);
+                }
+                setPortalOpen(true);
+              })();
             }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-tertiary font-label text-label-md shadow-sm cursor-pointer whitespace-nowrap"
           >
@@ -448,13 +488,32 @@ export const BudgetEditorView: React.FC = () => {
               className="flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container font-label text-label-md text-left cursor-pointer"
             >
               <Paperclip className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant" />{' '}
-              Adjuntos (2)
+              Adjuntos ({(draft.attachments || []).length})
             </button>
           </div>
         </aside>
 
         {/* Zona central: Tabla editable tipo hoja de cálculo */}
         <main className="lg:col-span-7 p-4 flex flex-col gap-4 overflow-x-auto">
+          {isFinalized && (
+            <div className="p-3 rounded-lg bg-warning-container text-on-warning-container flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 font-body text-body-sm">
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>
+                  Este presupuesto está <strong>finalizado</strong> (solo lectura). Duplícalo para crear una nueva versión editable.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void duplicateBudget(draft).then((clone) => setActiveBudgetId(clone.id));
+                }}
+                className="px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm cursor-pointer"
+              >
+                Duplicar como borrador
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <button
@@ -814,10 +873,23 @@ export const BudgetEditorView: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-2">
+            {draft.status === 'aceptado' && (
+              <button
+                type="button"
+                onClick={() => {
+                  void convertBudgetToWork(draft).then(() => navigate('works'));
+                }}
+                className="w-full py-2.5 rounded bg-success text-white font-label text-label-md hover:opacity-95 cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <HardHat className="w-4 h-4" />
+                <span>Convertir en obra</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setTiersModalOpen(true)}
-              className="w-full py-2.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-90 cursor-pointer"
+              disabled={isFinalized}
+              className="w-full py-2.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               Generar 3 calidades (Eco / Est / Prem)
             </button>
@@ -827,6 +899,23 @@ export const BudgetEditorView: React.FC = () => {
               className="w-full py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container cursor-pointer"
             >
               Vista previa A4 y Portal Cliente
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void publishClientPortal(draft).then(async (url) => {
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    showToast('Enlace público del portal copiado');
+                  } catch {
+                    showToast(url);
+                  }
+                });
+              }}
+              className="w-full py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <Link2 className="w-4 h-4" />
+              <span>Copiar enlace portal cliente</span>
             </button>
           </div>
         </aside>
@@ -877,8 +966,8 @@ export const BudgetEditorView: React.FC = () => {
                 {drawerTab === 'catalog'
                   ? 'Base de precios ObraFlow'
                   : drawerTab === 'templates'
-                    ? 'Plantillas de reforma'
-                    : 'Archivos adjuntos (2)'}
+                    ? 'Duplicar desde presupuestos'
+                    : `Archivos adjuntos (${(draft.attachments || []).length})`}
               </h3>
               <button
                 type="button"
@@ -931,44 +1020,123 @@ export const BudgetEditorView: React.FC = () => {
 
             {drawerTab === 'templates' && (
               <div className="flex flex-col gap-3 font-body text-body-sm">
-                {[
-                  { name: 'Baño completo 6 m² (Estándar)', total: '5.522,00 €' },
-                  { name: 'Cocina integral 12 m²', total: '14.900,00 €' },
-                  { name: 'Pintura y tarima piso 85 m²', total: '6.250,00 €' },
-                ].map((tpl) => (
-                  <div
-                    key={tpl.name}
-                    className="p-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between"
-                  >
-                    <div>
-                      <p className="font-medium">{tpl.name}</p>
-                      <p className="text-light-on-surface-variant">Referencia: {tpl.total}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDrawerTab(null);
-                        navigate('ai-generator');
-                      }}
-                      className="px-3 py-1.5 rounded border border-light-outline-variant font-label text-label-sm cursor-pointer"
+                <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Inserta las partidas de otro presupuesto existente en el presupuesto actual o duplícalo.
+                </p>
+                {budgets
+                  .filter((b) => b.id !== draft.id)
+                  .map((tpl) => (
+                    <div
+                      key={tpl.id}
+                      className="p-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2"
                     >
-                      Usar
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{tpl.title}</p>
+                        <p className="text-light-on-surface-variant tabular-nums">
+                          {tpl.code} · {formatEuro(tpl.totalWithVat)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          for (const it of tpl.items) {
+                            handleAddItem({
+                              code: it.code,
+                              title: it.title,
+                              description: it.description,
+                              unit: it.unit,
+                              quantity: it.quantity,
+                              laborCost: it.laborCost,
+                              materialCost: it.materialCost,
+                              unitPrice: it.unitPrice,
+                              vatRate: it.vatRate,
+                            });
+                          }
+                          setDrawerTab(null);
+                          showToast(`${tpl.items.length} partidas importadas desde ${tpl.code}`);
+                        }}
+                        className="px-3 py-1.5 rounded border border-light-outline-variant font-label text-label-sm shrink-0 cursor-pointer"
+                      >
+                        Importar partidas
+                      </button>
+                    </div>
+                  ))}
               </div>
             )}
 
             {drawerTab === 'attachments' && (
               <div className="flex flex-col gap-3 font-body text-body-sm">
-                <div className="p-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant">
-                  <p className="font-medium">plano_bano_cotas.pdf</p>
-                  <p className="text-light-on-surface-variant">1,4 MB · Medición verificada</p>
-                </div>
-                <div className="p-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant">
-                  <p className="font-medium">estado_previo_bano.jpg</p>
-                  <p className="text-light-on-surface-variant">840 KB · Foto visita técnica</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => attachmentInputRef.current?.click()}
+                  className="p-4 rounded-lg border border-dashed border-light-outline hover:border-light-primary flex items-center justify-center gap-2 font-label text-label-md cursor-pointer"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Adjuntar plano o foto (máx. 500 KB)</span>
+                </button>
+                <input
+                  ref={attachmentInputRef}
+                  type="file"
+                  accept="image/*,.pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 512 * 1024) {
+                      showToast('El archivo supera 500 KB para almacenamiento directo.');
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const nextAtt: BudgetAttachment = {
+                        id: `att-${Date.now()}`,
+                        name: file.name,
+                        mimeType: file.type || 'application/octet-stream',
+                        sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+                        addedAt: formatDateEs(),
+                        dataUrl: String(reader.result || ''),
+                      };
+                      commitChange((curr) => ({
+                        ...curr,
+                        attachments: [...(curr.attachments || []), nextAtt],
+                      }));
+                      showToast(`Adjunto ${file.name} guardado`);
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+                {(draft.attachments || []).length === 0 ? (
+                  <p className="text-light-on-surface-variant text-center py-4">
+                    No hay archivos adjuntos en este presupuesto.
+                  </p>
+                ) : (
+                  (draft.attachments || []).map((att) => (
+                    <div
+                      key={att.id}
+                      className="p-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{att.name}</p>
+                        <p className="text-light-on-surface-variant">
+                          {att.sizeLabel} · {att.addedAt}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          commitChange((curr) => ({
+                            ...curr,
+                            attachments: (curr.attachments || []).filter((a) => a.id !== att.id),
+                          }))
+                        }
+                        aria-label="Eliminar adjunto"
+                        className="p-1.5 text-light-on-surface-variant hover:text-light-error cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </div>
@@ -1062,10 +1230,15 @@ export const BudgetEditorView: React.FC = () => {
         <ClientPortalModal
           budget={draft}
           onClose={() => setPortalOpen(false)}
-          onAcceptBudget={() => {
-            void updateBudgetStatus(draft.id, 'aceptado');
-            setDraft({ ...draft, status: 'aceptado' });
-            showToast(`Presupuesto ${draft.code} marcado como Aceptado`);
+          onAcceptBudget={(signedName) => {
+            void updateBudgetStatus(draft.id, 'aceptado', signedName);
+            setDraft({
+              ...draft,
+              status: 'aceptado',
+              clientSignedName: signedName,
+              clientSignedAt: new Date().toISOString(),
+            });
+            showToast(`Presupuesto ${draft.code} firmado por ${signedName}`);
           }}
         />
       )}

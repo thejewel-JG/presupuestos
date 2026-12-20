@@ -11,6 +11,7 @@ import { AppShell } from '@/src/components/AppShell';
 import { DashboardView } from '@/src/components/DashboardView';
 import { AiGeneratorView } from '@/src/components/AiGeneratorView';
 import { BudgetEditorView } from '@/src/components/BudgetEditorView';
+import { PublicPortalView } from '@/src/components/PublicPortalView';
 import {
   CalendarView,
   ClientsView,
@@ -27,6 +28,8 @@ const AppRouter: React.FC = () => {
 
   if (route === 'landing') {
     content = <LandingPage />;
+  } else if (route === 'portal') {
+    content = <PublicPortalView />;
   } else if (route === 'editor') {
     content = <BudgetEditorView />;
   } else {

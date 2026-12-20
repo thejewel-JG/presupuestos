@@ -6,7 +6,7 @@ import type { Budget } from '@/src/types/obraflow';
 interface ClientPortalModalProps {
   budget: Budget;
   onClose: () => void;
-  onAcceptBudget: () => void;
+  onAcceptBudget: (signedName: string) => void;
 }
 
 export const ClientPortalModal: React.FC<ClientPortalModalProps> = ({
@@ -14,8 +14,10 @@ export const ClientPortalModal: React.FC<ClientPortalModalProps> = ({
   onClose,
   onAcceptBudget,
 }) => {
-  const [signedName, setSignedName] = useState('');
-  const [accepted, setAccepted] = useState(budget.status === 'aceptado');
+  const [signedName, setSignedName] = useState(budget.clientSignedName || '');
+  const [accepted, setAccepted] = useState(
+    budget.status === 'aceptado' || budget.status === 'en_obra' || budget.status === 'finalizado'
+  );
 
   const financials = computeBudgetFinancials(
     budget.items,
@@ -27,9 +29,10 @@ export const ClientPortalModal: React.FC<ClientPortalModalProps> = ({
 
   const handleAccept = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signedName.trim()) return;
+    const clean = signedName.trim();
+    if (!clean) return;
     setAccepted(true);
-    onAcceptBudget();
+    onAcceptBudget(clean);
   };
 
   return (

@@ -1,7 +1,9 @@
 import type {
   Budget,
+  CalendarEvent,
   Client,
   ExpenseTicket,
+  Invoice,
   PriceCatalogItem,
   WorkProject,
 } from '@/src/types/obraflow';
@@ -466,25 +468,97 @@ export function createSeedPriceCatalog(ownerId = 'demo-user'): PriceCatalogItem[
 export const INITIAL_EXPENSE_TICKETS: ExpenseTicket[] = [
   {
     id: 'tic-01',
+    ownerId: 'demo-user',
     supplier: 'Saneamientos Levante S.A.',
     date: '04/12/2026',
     concept: 'Tubería multicapa PEX 20mm + colector 6 vías',
     category: 'Fontanería',
     totalAmount: 486.4,
     vatAmount: 84.42,
+    workId: 'ob-2026-041',
     workCode: 'OB-2026-041',
   },
   {
     id: 'tic-02',
+    ownerId: 'demo-user',
     supplier: 'Mármoles y Porcelánicos del Turia',
     date: '06/12/2026',
     concept: 'Suplemento corte encimera porcelánica 20mm',
     category: 'Materiales',
     totalAmount: 1123.88,
     vatAmount: 195.05,
+    workId: 'ob-2026-041',
     workCode: 'OB-2026-041',
   },
 ];
+
+export function createSeedInvoices(ownerId = 'demo-user'): Invoice[] {
+  return [
+    {
+      id: 'fac-2026-018',
+      ownerId,
+      code: 'FAC-2026-018',
+      budgetId: 'pre-2026-108',
+      workId: 'ob-2026-042',
+      clientName: 'Marta Ruiz',
+      clientNif: '48512903L',
+      issueDate: '04/12/2026',
+      dueDate: '19/12/2026',
+      subtotal: 2008.0,
+      vatAmount: 200.8,
+      totalWithVat: 2208.8,
+      status: 'cobrada',
+      notes: 'Anticipo 40 % inicio de reforma baño 6 m²',
+    },
+    {
+      id: 'fac-2026-019',
+      ownerId,
+      code: 'FAC-2026-019',
+      budgetId: 'pre-2026-105',
+      workId: 'ob-2026-041',
+      clientName: 'Antonio García',
+      clientNif: '29184756K',
+      issueDate: '01/12/2026',
+      dueDate: '16/12/2026',
+      subtotal: 6727.27,
+      vatAmount: 672.73,
+      totalWithVat: 7400.0,
+      status: 'pendiente',
+      notes: 'Certificación avance 40 % cocina',
+    },
+  ];
+}
+
+export function createSeedCalendarEvents(ownerId = 'demo-user'): CalendarEvent[] {
+  return [
+    {
+      id: 'ev-01',
+      ownerId,
+      title: 'Visita técnica medición cocina',
+      date: '2026-12-14',
+      time: '10:00',
+      type: 'visita',
+      workId: 'ob-2026-041',
+      clientName: 'Antonio García',
+      address: 'Av. Aragón 32, Valencia',
+      notes: 'Revisar remate de encimera porcelánica',
+      completed: false,
+    },
+    {
+      id: 'ev-02',
+      ownerId,
+      title: 'Entrega de obra aerotermia',
+      date: '2026-12-11',
+      time: '17:30',
+      type: 'entrega',
+      workId: 'ob-2026-039',
+      clientName: 'Familia Belenguer',
+      address: 'Urb. Santa Bárbara, Rocafort',
+      notes: 'Puesta en marcha y firma de acta final',
+      completed: false,
+    },
+  ];
+}
 
 export const MONTHLY_CHART_DATA = [
   { month: 'Jul', income: 34200, expense: 23100 },

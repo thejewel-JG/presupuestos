@@ -21,7 +21,17 @@ export type AppRoute =
   | 'price-base'
   | 'finance'
   | 'calendar'
-  | 'settings';
+  | 'settings'
+  | 'portal';
+
+export interface BudgetAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeLabel: string;
+  addedAt: string;
+  dataUrl?: string;
+}
 
 export interface BudgetChapter {
   id: string;
@@ -79,6 +89,11 @@ export interface Budget {
   companyName: string;
   notes: string;
   dateLabel: string;
+  createdAtIso?: string;
+  clientSignedName?: string;
+  clientSignedAt?: string;
+  shareToken?: string;
+  attachments?: BudgetAttachment[];
   chapters: BudgetChapter[];
   items: BudgetItem[];
 }
@@ -128,13 +143,61 @@ export interface PriceCatalogItem {
 
 export interface ExpenseTicket {
   id: string;
+  ownerId: string;
   supplier: string;
   date: string;
   concept: string;
   category: string;
   totalAmount: number;
   vatAmount: number;
+  workId?: string;
   workCode?: string;
+}
+
+export type InvoiceStatus = 'pendiente' | 'cobrada' | 'vencida';
+
+export interface Invoice {
+  id: string;
+  ownerId: string;
+  code: string;
+  budgetId?: string;
+  workId?: string;
+  clientName: string;
+  clientNif: string;
+  issueDate: string;
+  dueDate: string;
+  subtotal: number;
+  vatAmount: number;
+  totalWithVat: number;
+  status: InvoiceStatus;
+  notes: string;
+}
+
+export type CalendarEventType = 'visita' | 'hito' | 'entrega' | 'otro';
+
+export interface CalendarEvent {
+  id: string;
+  ownerId: string;
+  title: string;
+  date: string;
+  time: string;
+  type: CalendarEventType;
+  workId?: string;
+  clientName?: string;
+  address?: string;
+  notes?: string;
+  completed: boolean;
+}
+
+export interface UserCompanySettings {
+  companies: string[];
+  activeCompany: string;
+  defaultVatRate: number;
+  nif: string;
+  address: string;
+  phone: string;
+  subscriptionPlan: string;
+  subscriptionStatus: string;
 }
 
 export interface AiProposalItem {

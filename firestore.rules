@@ -31,13 +31,24 @@ service cloud.firestore {
     // Validation Blueprints
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'companyName', 'activeCompany', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'companyName', 'activeCompany', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'companyName', 'activeCompany',
+          'companies', 'defaultVatRate', 'nif', 'address', 'phone',
+          'subscriptionPlan', 'subscriptionStatus', 'createdAt', 'updatedAt'
+        ])
         && data.uid == request.auth.uid
         && data.uid == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
         && data.activeCompany is string && data.activeCompany.size() >= 1 && data.activeCompany.size() <= 120
+        && (!('companies' in data) || (data.companies is list && data.companies.size() <= 20))
+        && (!('defaultVatRate' in data) || (data.defaultVatRate is number && data.defaultVatRate >= 0 && data.defaultVatRate <= 21))
+        && (!('nif' in data) || (data.nif is string && data.nif.size() <= 32))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('subscriptionPlan' in data) || (data.subscriptionPlan is string && data.subscriptionPlan.size() <= 40))
+        && (!('subscriptionStatus' in data) || (data.subscriptionStatus is string && data.subscriptionStatus.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -57,6 +68,7 @@ service cloud.firestore {
           'transportCost', 'subcontractCost', 'totalLabor', 'totalMaterial',
           'totalCost', 'subtotal', 'totalWithVat', 'marginPercent', 'aiGenerated',
           'aiSourceMethod', 'aiPrompt', 'versionLabel', 'companyName', 'notes',
+          'clientSignedName', 'clientSignedAt', 'shareToken', 'attachments',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId == request.auth.uid
@@ -219,7 +231,10 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'companyName', 'activeCompany', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'companyName', 'activeCompany', 'companies',
+          'defaultVatRate', 'nif', 'address', 'phone', 'updatedAt'
+        ]);
       allow delete: if false;
     }
 
@@ -244,10 +259,11 @@ service cloud.firestore {
             'title', 'clientName', 'clientAddress', 'clientPhone', 'validityDate',
             'ivaRate', 'indirectRate', 'transportCost', 'subcontractCost',
             'totalLabor', 'totalMaterial', 'totalCost', 'subtotal', 'totalWithVat',
-            'marginPercent', 'versionLabel', 'companyName', 'notes', 'updatedAt'
+            'marginPercent', 'versionLabel', 'companyName', 'notes', 'attachments',
+            'shareToken', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'updatedAt'
+            'status', 'clientSignedName', 'clientSignedAt', 'shareToken', 'updatedAt'
           ]) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'qualityTier', 'totalLabor', 'totalMaterial', 'totalCost',
@@ -381,6 +397,153 @@ service cloud.firestore {
           'laborCost', 'materialCost', 'unitPrice', 'vatRate', 'updatedAt'
         ]);
       allow delete: if isValidId(priceItemId) && isOwner(existing().ownerId);
+    }
+
+    // Expense Tickets
+    function isValidTicket(data) {
+      return data.keys().hasAll([
+          'ownerId', 'supplier', 'date', 'concept', 'category',
+          'totalAmount', 'vatAmount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'supplier', 'date', 'concept', 'category',
+          'totalAmount', 'vatAmount', 'workId', 'workCode', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.supplier is string && data.supplier.size() >= 1 && data.supplier.size() <= 160
+        && data.date is string && data.date.size() <= 32
+        && data.concept is string && data.concept.size() >= 1 && data.concept.size() <= 400
+        && data.category is string && data.category.size() <= 80
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000
+        && data.vatAmount is number && data.vatAmount >= 0 && data.vatAmount <= 10000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(ticketId)
+        && isSignedIn()
+        && isValidTicket(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId)
+        && isOwner(existing().ownerId)
+        && isValidTicket(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(ticketId) && isOwner(existing().ownerId);
+    }
+
+    // Invoices
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'code', 'clientName', 'clientNif', 'issueDate', 'dueDate',
+          'subtotal', 'vatAmount', 'totalWithVat', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'code', 'budgetId', 'workId', 'clientName', 'clientNif',
+          'issueDate', 'dueDate', 'subtotal', 'vatAmount', 'totalWithVat',
+          'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
+        && data.clientNif is string && data.clientNif.size() <= 32
+        && data.issueDate is string && data.issueDate.size() <= 32
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000
+        && data.vatAmount is number && data.vatAmount >= 0 && data.vatAmount <= 10000000
+        && data.totalWithVat is number && data.totalWithVat >= 0 && data.totalWithVat <= 10000000
+        && data.status in ['pendiente', 'cobrada', 'vencida']
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(invoiceId)
+        && isSignedIn()
+        && isValidInvoice(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(invoiceId)
+        && isOwner(existing().ownerId)
+        && isValidInvoice(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(invoiceId) && isOwner(existing().ownerId);
+    }
+
+    // Calendar Events
+    function isValidCalendarEvent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'date', 'time', 'type', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'date', 'time', 'type', 'workId', 'clientName',
+          'address', 'notes', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.date is string && data.date.size() <= 32
+        && data.time is string && data.time.size() <= 16
+        && data.type in ['visita', 'hito', 'entrega', 'otro']
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(eventId)
+        && isSignedIn()
+        && isValidCalendarEvent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId)
+        && isOwner(existing().ownerId)
+        && isValidCalendarEvent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(eventId) && isOwner(existing().ownerId);
+    }
+
+    // Public Client Portals (Client-safe snapshot without internal costs, keyed by random shareToken)
+    match /publicPortals/{shareToken} {
+      allow get: if isValidId(shareToken);
+      allow list: if false;
+      allow create: if isValidId(shareToken)
+        && isSignedIn()
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shareToken) && (
+        (isOwner(existing().ownerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time) ||
+        (existing().status != 'aceptado'
+          && incoming().status == 'aceptado'
+          && incoming().ownerId == existing().ownerId
+          && incoming().budgetId == existing().budgetId
+          && incoming().clientSignedName is string
+          && incoming().clientSignedName.size() >= 2
+          && incoming().clientSignedName.size() <= 120
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clientSignedName', 'clientSignedAt', 'updatedAt']))
+      );
+      allow delete: if isValidId(shareToken) && isOwner(existing().ownerId);
     }
   }
 }

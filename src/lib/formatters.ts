@@ -135,6 +135,35 @@ export const BUDGET_STATUS_LABELS: Record<Budget['status'], string> = {
   visualizado: 'Visualizado',
   aceptado: 'Aceptado',
   en_obra: 'En obra',
-  desviacion: 'Desviación +12 %',
+  desviacion: 'Desviación',
   finalizado: 'Finalizado',
 };
+
+export function formatDateEs(date: Date = new Date()): string {
+  const d = String(date.getDate()).padStart(2, '0');
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const y = date.getFullYear();
+  return `${d}/${m}/${y}`;
+}
+
+export function addDaysDateEs(days: number, base: Date = new Date()): string {
+  const copy = new Date(base.getTime());
+  copy.setDate(copy.getDate() + days);
+  return formatDateEs(copy);
+}
+
+export function formatMonthYearEs(date: Date = new Date()): string {
+  const raw = date.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+export function parseEsDate(str: string): Date | null {
+  if (!str) return null;
+  const parts = str.trim().split('/');
+  if (parts.length === 3) {
+    const [d, m, y] = parts.map(Number);
+    if (d && m && y) return new Date(y, m - 1, d);
+  }
+  const iso = new Date(str);
+  return Number.isNaN(iso.getTime()) ? null : iso;
+}

@@ -11,8 +11,16 @@ import {
   X,
 } from 'lucide-react';
 import { useObraFlow } from '@/src/context/ObraFlowContext';
-import { MONTHLY_CHART_DATA } from '@/src/data/seedData';
-import { BUDGET_STATUS_LABELS, formatEuro } from '@/src/lib/formatters';
+import { getAuthHeaders } from '@/src/lib/firebase';
+import {
+  addDaysDateEs,
+  BUDGET_STATUS_LABELS,
+  formatDateEs,
+  formatEuro,
+  formatMonthYearEs,
+  formatPercent,
+  parseEsDate,
+} from '@/src/lib/formatters';
 import type { Budget, BudgetStatus } from '@/src/types/obraflow';
 
 function statusBadgeClasses(status: BudgetStatus): string {
@@ -36,11 +44,13 @@ export const DashboardView: React.FC = () => {
     budgets,
     works,
     tickets,
+    invoices,
     globalSearch,
     navigate,
     createNewBudget,
     activeCompany,
     user,
+    userSettings,
     cloudLoading,
     seedCloudDemoData,
     addExpenseTicket,
@@ -74,12 +84,38 @@ export const DashboardView: React.FC = () => {
     });
   }, [budgets, globalSearch, statusFilter]);
 
-  const acceptedTotal = useMemo(
+  const acceptedBudgets = useMemo(
     () =>
-      budgets
-        .filter((b) => b.status === 'aceptado' || b.status === 'en_obra' || b.status === 'finalizado')
-        .reduce((sum, b) => sum + b.totalWithVat, 0),
+      budgets.filter(
+        (b) => b.status === 'aceptado' || b.status === 'en_obra' || b.status === 'finalizado'
+      ),
     [budgets]
+  );
+
+  const acceptedTotal = useMemo(
+    () => acceptedBudgets.reduce((sum, b) => sum + b.totalWithVat, 0),
+    [acceptedBudgets]
+  );
+
+  const estimatedProfit = useMemo(
+    () => acceptedBudgets.reduce((sum, b) => sum + (b.subtotal - b.totalCost), 0),
+    [acceptedBudgets]
+  );
+
+  const avgMarginPercent = useMemo(() => {
+    if (acceptedBudgets.length === 0) return 0;
+    const totalSub = acceptedBudgets.reduce((s, b) => s + b.subtotal, 0);
+    return totalSub > 0 ? (estimatedProfit / totalSub) * 100 : 0;
+  }, [acceptedBudgets, estimatedProfit]);
+
+  const collectedInvoicesTotal = useMemo(
+    () => invoices.filter((i) => i.status === 'cobrada').reduce((s, i) => s + i.totalWithVat, 0),
+    [invoices]
+  );
+
+  const pendingInvoicesTotal = useMemo(
+    () => invoices.filter((i) => i.status !== 'cobrada').reduce((s, i) => s + i.totalWithVat, 0),
+    [invoices]
   );
 
   const extraTicketsSum = useMemo(
@@ -87,23 +123,109 @@ export const DashboardView: React.FC = () => {
     [tickets]
   );
 
+  const activeWorks = useMemo(
+    () => works.filter((w) => w.status !== 'finalizada'),
+    [works]
+  );
+
+  const funnelStats = useMemo(() => {
+    const sentStatuses = new Set<BudgetStatus>([
+      'enviado',
+      'visualizado',
+      'aceptado',
+      'en_obra',
+      'desviacion',
+      'finalizado',
+    ]);
+    const viewedStatuses = new Set<BudgetStatus>([
+      'visualizado',
+      'aceptado',
+      'en_obra',
+      'desviacion',
+      'finalizado',
+    ]);
+    const acceptedStatuses = new Set<BudgetStatus>(['aceptado', 'en_obra', 'finalizado']);
+
+    const sent = budgets.filter((b) => sentStatuses.has(b.status));
+    const viewed = budgets.filter((b) => viewedStatuses.has(b.status));
+    const accepted = budgets.filter((b) => acceptedStatuses.has(b.status));
+
+    const sum = (list: Budget[]) => list.reduce((acc, b) => acc + b.totalWithVat, 0);
+    return {
+      sentCount: sent.length,
+      sentTotal: sum(sent),
+      viewedCount: viewed.length,
+      viewedTotal: sum(viewed),
+      acceptedCount: accepted.length,
+      acceptedTotal: sum(accepted),
+    };
+  }, [budgets]);
+
+  const monthlyChartData = useMemo(() => {
+    const now = new Date();
+    const months: Array<{ key: string; label: string; isCurrent: boolean; income: number; expense: number }> = [];
+    for (let i = 5; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const rawLabel = d.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '');
+      const label = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
+      months.push({ key, label, isCurrent: i === 0, income: 0, expense: 0 });
+    }
+    const byKey = new Map(months.map((m) => [m.key, m]));
+
+    for (const inv of invoices) {
+      const d = parseEsDate(inv.issueDate);
+      if (!d) continue;
+      const bucket = byKey.get(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      if (bucket) bucket.income += inv.totalWithVat;
+    }
+    if (invoices.length === 0) {
+      for (const b of acceptedBudgets) {
+        const d = parseEsDate(b.dateLabel);
+        if (!d) continue;
+        const bucket = byKey.get(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+        if (bucket) bucket.income += b.totalWithVat;
+      }
+    }
+    for (const t of tickets) {
+      const d = parseEsDate(t.date);
+      if (!d) continue;
+      const bucket = byKey.get(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      if (bucket) bucket.expense += t.totalAmount;
+    }
+    return months;
+  }, [invoices, acceptedBudgets, tickets]);
+
+  const chartMax = useMemo(
+    () => Math.max(1000, ...monthlyChartData.flatMap((m) => [m.income, m.expense])),
+    [monthlyChartData]
+  );
+
+  const topMarginBudgets = useMemo(
+    () => [...budgets].sort((a, b) => b.marginPercent - a.marginPercent).slice(0, 3),
+    [budgets]
+  );
+
   const handleCreateManualBudget = async () => {
-    const num = 109 + budgets.length;
-    const id = `pre-2026-${num}-${Date.now().toString().slice(-3)}`;
+    const year = new Date().getFullYear();
+    const num = 100 + budgets.length + 1;
+    const id = `pre-${year}-${num}-${Date.now().toString().slice(-3)}`;
     const chId = `ch-${Date.now()}`;
     const itemId = `item-${Date.now()}`;
+    const today = formatDateEs();
+    const vatRate = userSettings.defaultVatRate ?? 10;
     const manualBudget: Budget = {
       id,
       ownerId: user?.uid || 'demo-user',
-      code: `PRE-2026-${num}`,
+      code: `PRE-${year}-${num}`,
       title: 'Nuevo presupuesto de reforma',
       clientName: 'Cliente nuevo',
       clientAddress: 'Dirección de obra',
       clientPhone: '',
-      validityDate: '23/12/2026',
+      validityDate: addDaysDateEs(15),
       status: 'borrador',
       qualityTier: 'estandar',
-      ivaRate: 10,
+      ivaRate: vatRate,
       indirectRate: 5,
       transportCost: 0,
       subcontractCost: 0,
@@ -111,15 +233,15 @@ export const DashboardView: React.FC = () => {
       totalMaterial: 250,
       totalCost: 682.5,
       subtotal: 950,
-      totalWithVat: 1045,
+      totalWithVat: Number((950 * (1 + vatRate / 100)).toFixed(2)),
       marginPercent: 28.16,
       aiGenerated: false,
       aiSourceMethod: 'Manual',
       aiPrompt: '',
-      versionLabel: 'v1.0 (08/12/2026)',
+      versionLabel: `v1.0 (${today})`,
       companyName: activeCompany,
       notes: '',
-      dateLabel: '08/12/2026',
+      dateLabel: today,
       chapters: [
         { id: chId, budgetId: id, ownerId: user?.uid || 'demo-user', code: '01', name: 'Trabajos previos', sortOrder: 1 },
       ],
@@ -165,9 +287,10 @@ export const DashboardView: React.FC = () => {
         reader.readAsDataURL(file);
       });
 
+      const headers = await getAuthHeaders();
       const resp = await fetch('/api/ai/scan-ticket', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ mimeType: file.type || 'image/jpeg', data: base64 }),
       });
       const data = await resp.json();
@@ -182,7 +305,11 @@ export const DashboardView: React.FC = () => {
     }
   };
 
-  const deviationWork = works.find((w) => w.status === 'desviacion');
+  const deviationWork = works.find(
+    (w) =>
+      w.status === 'desviacion' ||
+      (w.plannedCost > 0 && w.actualCost > w.plannedCost * 1.08)
+  );
 
   return (
     <main className="p-6 flex flex-col gap-6 max-w-[1440px] w-full mx-auto">
@@ -193,7 +320,7 @@ export const DashboardView: React.FC = () => {
             Panel de control
           </h1>
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Resumen financiero y operativo · Diciembre 2026 · {activeCompany}
+            Resumen financiero y operativo · {formatMonthYearEs()} · {activeCompany}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -250,64 +377,73 @@ export const DashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* Alerta inteligente IA */}
-      <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="w-9 h-9 rounded bg-warning-container text-on-warning-container flex items-center justify-center shrink-0">
-            <AlertTriangle className="w-5 h-5" />
-          </span>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                Recomendación inteligente IA
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">
-                Desviación +12 %
-              </span>
+      {/* Alerta inteligente IA (solo visible si hay desviación real) */}
+      {deviationWork && (
+        <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="w-9 h-9 rounded bg-warning-container text-on-warning-container flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                  Alerta de desviación en obra ({deviationWork.code})
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">
+                  +{Math.max(0, Math.round(((deviationWork.actualCost - deviationWork.plannedCost) / Math.max(1, deviationWork.plannedCost)) * 100))} %
+                </span>
+              </div>
+              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                {deviationWork.alertNote || `${deviationWork.title} supera el coste previsto.`}
+              </p>
             </div>
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-              {deviationWork?.alertNote ||
-                '«La reforma de cocina de Antonio García está superando en un 12 % el coste previsto. Revisa los gastos de materiales.»'}
-            </p>
           </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => navigate('editor', 'pre-2026-105')}
-            className="px-3.5 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary cursor-pointer whitespace-nowrap"
-          >
-            Revisar obra
-          </button>
-        </div>
-      </article>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                deviationWork.budgetId
+                  ? navigate('editor', deviationWork.budgetId)
+                  : navigate('works')
+              }
+              className="px-3.5 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary cursor-pointer whitespace-nowrap"
+            >
+              Revisar obra
+            </button>
+          </div>
+        </article>
+      )}
 
-      {/* KPIs principales */}
+      {/* KPIs principales (calculados desde datos reales) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4 shadow-sm">
           <p className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Facturación mensual
+            Facturación cobrada
           </p>
           <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-            48.320,00 €
+            {formatEuro(collectedInvoicesTotal)}
           </p>
-          <p className="font-body text-body-sm text-success mt-1">+14,2 % vs noviembre</p>
+          <p className="font-body text-body-sm text-success mt-1">
+            {invoices.filter((i) => i.status === 'cobrada').length} facturas cobradas
+          </p>
         </article>
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4 shadow-sm">
           <p className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Beneficio neto est.
           </p>
           <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-            13.720,00 €
+            {formatEuro(estimatedProfit)}
           </p>
-          <p className="font-body text-body-sm text-success mt-1">Margen medio: 28,4 %</p>
+          <p className="font-body text-body-sm text-success mt-1">
+            Margen medio: {formatPercent(avgMarginPercent, 1)}
+          </p>
         </article>
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4 shadow-sm">
           <p className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Presupuestos (Mes)
+            Presupuestos
           </p>
           <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-            {42 + Math.max(0, budgets.length - 3)} env. / {18 + Math.max(0, budgets.filter((b) => b.status === 'aceptado').length - 1)} acep.
+            {funnelStats.sentCount} env. / {funnelStats.acceptedCount} acep.
           </p>
           <p className="font-body text-body-sm text-light-primary dark:text-dark-primary mt-1">
             Cartera aceptada: {formatEuro(acceptedTotal)}
@@ -318,10 +454,10 @@ export const DashboardView: React.FC = () => {
             Obras activas
           </p>
           <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-            {Math.max(7, works.length)} proyectos
+            {activeWorks.length} {activeWorks.length === 1 ? 'proyecto' : 'proyectos'}
           </p>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">
-            2 finalizan esta semana
+            {works.filter((w) => w.status === 'desviacion').length} con desviación
           </p>
         </article>
         <article className="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-4 shadow-sm">
@@ -329,24 +465,24 @@ export const DashboardView: React.FC = () => {
             Cobros pendientes
           </p>
           <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums mt-1">
-            11.480,00 €
+            {formatEuro(pendingInvoicesTotal)}
           </p>
           <p className="font-body text-body-sm text-warning mt-1 tabular-nums">
-            Gastos mes: {formatEuro(32989.72 + extraTicketsSum)}
+            Gastos reg.: {formatEuro(extraTicketsSum)}
           </p>
         </article>
       </div>
 
-      {/* Gráficos y embudo */}
+      {/* Gráficos y embudo reales */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section className="lg:col-span-8 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-5 shadow-sm flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                Ingresos frente a gastos (2026)
+                Ingresos frente a gastos (últimos 6 meses)
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Evolución mensual en miles de euros
+                Calculado según facturas/presupuestos aceptados y tickets registrados
               </p>
             </div>
             <div className="flex items-center gap-4 font-label text-label-sm">
@@ -360,14 +496,14 @@ export const DashboardView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-6 gap-4 items-end h-52 pt-6 border-b border-light-outline-variant dark:border-dark-outline-variant pb-2">
-            {MONTHLY_CHART_DATA.map((bar) => {
-              const incHeight = Math.round((bar.income / 50000) * 144);
-              const expHeight = Math.round((bar.expense / 50000) * 144);
-              const isHovered = hoveredMonth === bar.month;
+            {monthlyChartData.map((bar) => {
+              const incHeight = bar.income > 0 ? Math.max(6, Math.round((bar.income / chartMax) * 144)) : 2;
+              const expHeight = bar.expense > 0 ? Math.max(6, Math.round((bar.expense / chartMax) * 144)) : 2;
+              const isHovered = hoveredMonth === bar.key;
               return (
                 <div
-                  key={bar.month}
-                  onMouseEnter={() => setHoveredMonth(bar.month)}
+                  key={bar.key}
+                  onMouseEnter={() => setHoveredMonth(bar.key)}
                   onMouseLeave={() => setHoveredMonth(null)}
                   className="relative flex flex-col items-center gap-2 cursor-pointer"
                 >
@@ -388,12 +524,12 @@ export const DashboardView: React.FC = () => {
                   </div>
                   <span
                     className={`font-label text-label-sm ${
-                      bar.month === 'Dic'
+                      bar.isCurrent
                         ? 'text-light-on-surface dark:text-dark-on-surface font-semibold'
                         : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                     }`}
                   >
-                    {bar.month}
+                    {bar.label}
                   </span>
                 </div>
               );
@@ -403,55 +539,83 @@ export const DashboardView: React.FC = () => {
 
         <section className="lg:col-span-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-5 shadow-sm flex flex-col gap-4">
           <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-            Embudo y servicios rentables
+            Embudo y presupuestos más rentables
           </h2>
           <div className="flex flex-col gap-3">
             <div>
               <div className="flex justify-between font-body text-body-sm mb-1">
-                <span>Enviados (42)</span>
-                <span className="tabular-nums">186.400 €</span>
+                <span>Enviados ({funnelStats.sentCount})</span>
+                <span className="tabular-nums">{formatEuro(funnelStats.sentTotal)}</span>
               </div>
               <div className="w-full h-2 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container overflow-hidden">
-                <div className="h-full bg-light-primary w-full" />
+                <div
+                  style={{ width: funnelStats.sentCount > 0 ? '100%' : '0%' }}
+                  className="h-full bg-light-primary"
+                />
               </div>
             </div>
             <div>
               <div className="flex justify-between font-body text-body-sm mb-1">
-                <span>Visualizados (34)</span>
-                <span className="tabular-nums">152.100 €</span>
+                <span>Visualizados ({funnelStats.viewedCount})</span>
+                <span className="tabular-nums">{formatEuro(funnelStats.viewedTotal)}</span>
               </div>
               <div className="w-full h-2 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container overflow-hidden">
-                <div className="h-full bg-light-primary w-4/5" />
+                <div
+                  style={{
+                    width:
+                      funnelStats.sentCount > 0
+                        ? `${Math.round((funnelStats.viewedCount / funnelStats.sentCount) * 100)}%`
+                        : '0%',
+                  }}
+                  className="h-full bg-light-primary"
+                />
               </div>
             </div>
             <div>
               <div className="flex justify-between font-body text-body-sm mb-1">
-                <span>Aceptados (18)</span>
-                <span className="tabular-nums text-success font-medium">84.900 €</span>
+                <span>Aceptados ({funnelStats.acceptedCount})</span>
+                <span className="tabular-nums text-success font-medium">
+                  {formatEuro(funnelStats.acceptedTotal)}
+                </span>
               </div>
               <div className="w-full h-2 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container overflow-hidden">
-                <div className="h-full bg-success w-2/5" />
+                <div
+                  style={{
+                    width:
+                      funnelStats.sentCount > 0
+                        ? `${Math.round((funnelStats.acceptedCount / funnelStats.sentCount) * 100)}%`
+                        : '0%',
+                  }}
+                  className="h-full bg-success"
+                />
               </div>
             </div>
           </div>
           <div className="pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-2">
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Ranking margen por servicio
+              Ranking margen por presupuesto
             </span>
-            <div className="flex justify-between font-body text-body-sm">
-              <span>1. Reforma de baños</span>
-              <span className="font-mono text-success tabular-nums">34,2 %</span>
-            </div>
-            <div className="flex justify-between font-body text-body-sm">
-              <span>2. Cocinas completas</span>
-              <span className="font-mono text-success tabular-nums">29,8 %</span>
-            </div>
-            <div className="flex justify-between font-body text-body-sm">
-              <span>3. Climatización aerotermia</span>
-              <span className="font-mono text-light-primary dark:text-dark-primary tabular-nums">
-                24,5 %
-              </span>
-            </div>
+            {topMarginBudgets.length === 0 ? (
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Sin presupuestos registrados todavía.
+              </p>
+            ) : (
+              topMarginBudgets.map((b, idx) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => navigate('editor', b.id)}
+                  className="flex justify-between gap-2 font-body text-body-sm text-left hover:text-light-primary cursor-pointer"
+                >
+                  <span className="truncate">
+                    {idx + 1}. {b.title}
+                  </span>
+                  <span className="font-mono text-success tabular-nums shrink-0">
+                    {formatPercent(b.marginPercent, 1)}
+                  </span>
+                </button>
+              ))
+            )}
           </div>
         </section>
       </div>
@@ -638,10 +802,9 @@ export const DashboardView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    addExpenseTicket(scannedTicket);
+                    void addExpenseTicket(scannedTicket);
                     setScanModalOpen(false);
                     setScannedTicket(null);
-                    showToast('Gasto registrado en Finanzas');
                   }}
                   className="mt-2 w-full py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
                 >
