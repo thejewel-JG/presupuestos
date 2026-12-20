@@ -1514,8 +1514,8 @@ export const SettingsView: React.FC = () => {
           <h2 className="font-title text-title-md">{userSettings.subscriptionPlan} · ObraFlow</h2>
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             {user
-              ? `Sincronizado en la nube con ${user.email}`
-              : 'Modo demostración local activo. Conecta tu cuenta Google para guardar en la nube.'}
+              ? `Sincronizado en MySQL con ${user.email}`
+              : 'Modo demostración local activo. Inicia sesión o regístrate para guardar en tu base de datos.'}
           </p>
         </div>
         {user ? (
@@ -1528,7 +1528,7 @@ export const SettingsView: React.FC = () => {
             onClick={() => void signInWithGoogle()}
             className="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md cursor-pointer"
           >
-            Conectar Google
+            Iniciar sesión
           </button>
         )}
       </section>

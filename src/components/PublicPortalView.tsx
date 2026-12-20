@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { CheckCircle2, FileCheck2, Layers, Loader2, Printer } from 'lucide-react';
-import { db } from '@/src/lib/firebase';
 import { formatEuro, formatNumberEs } from '@/src/lib/formatters';
 import { useObraFlow } from '@/src/context/ObraFlowContext';
 
 interface PublicPortalData {
-  ownerId: string;
   budgetId: string;
   code: string;
   title: string;
@@ -59,21 +56,21 @@ export const PublicPortalView: React.FC = () => {
       setLoading(true);
       setError(null);
       try {
-        const snap = await getDoc(doc(db, 'publicPortals', portalToken));
-        if (snap.exists()) {
+        const resp = await fetch(`/api/portal/${encodeURIComponent(portalToken)}`);
+        if (resp.ok) {
+          const data = (await resp.json()) as PublicPortalData;
           if (!active) return;
-          setPortal(snap.data() as PublicPortalData);
+          setPortal(data);
           setLoading(false);
           return;
         }
       } catch {
-        // Fallback to local session budget if testing in demo mode without cloud sync
+        // Fallback to local session budget if testing in demo mode without MySQL
       }
 
       const localMatch = budgets.find((b) => b.shareToken === portalToken);
       if (localMatch && active) {
         setPortal({
-          ownerId: localMatch.ownerId,
           budgetId: localMatch.id,
           code: localMatch.code,
           title: localMatch.title,
@@ -112,16 +109,16 @@ export const PublicPortalView: React.FC = () => {
     if (clean.length < 2 || !portal || !portalToken) return;
     setSubmitting(true);
     try {
-      const signedAt = new Date().toISOString();
-      try {
-        await updateDoc(doc(db, 'publicPortals', portalToken), {
-          status: 'aceptado',
-          clientSignedName: clean.slice(0, 120),
-          clientSignedAt: signedAt,
-          updatedAt: serverTimestamp(),
-        });
-      } catch {
-        // local demo fallback
+      let signedAt = new Date().toISOString();
+      const resp = await fetch(`/api/portal/${encodeURIComponent(portalToken)}/accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ signedName: clean }),
+      });
+      if (resp.ok) {
+        const data = (await resp.json()) as { clientSignedAt?: string };
+        signedAt = data.clientSignedAt || signedAt;
+      } else {
         await updateBudgetStatus(portal.budgetId, 'aceptado', clean);
       }
       setPortal({

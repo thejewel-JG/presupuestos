@@ -1,0 +1,205 @@
+-- ObraFlow MySQL Schema (Hostinger / MariaDB compatible)
+-- Nota: server.ts también ejecuta CREATE TABLE IF NOT EXISTS automáticamente al arrancar.
+
+CREATE TABLE IF NOT EXISTS users (
+  id VARCHAR(64) PRIMARY KEY,
+  display_name VARCHAR(100) NOT NULL,
+  email VARCHAR(160) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  company_name VARCHAR(120) NOT NULL,
+  active_company VARCHAR(120) NOT NULL,
+  companies_json JSON NOT NULL,
+  default_vat_rate DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+  nif VARCHAR(32) NOT NULL DEFAULT '',
+  address VARCHAR(240) NOT NULL DEFAULT '',
+  phone VARCHAR(40) NOT NULL DEFAULT '',
+  subscription_plan VARCHAR(40) NOT NULL DEFAULT 'Plan Profesional',
+  subscription_status VARCHAR(40) NOT NULL DEFAULT 'activo',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS budgets (
+  id VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  client_name VARCHAR(120) NOT NULL,
+  client_address VARCHAR(240) NOT NULL DEFAULT '',
+  client_phone VARCHAR(40) NOT NULL DEFAULT '',
+  validity_date VARCHAR(32) NOT NULL DEFAULT '',
+  status ENUM('borrador','enviado','visualizado','aceptado','en_obra','desviacion','finalizado') NOT NULL DEFAULT 'borrador',
+  quality_tier ENUM('economico','estandar','premium') NOT NULL DEFAULT 'estandar',
+  iva_rate DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+  indirect_rate DECIMAL(5,2) NOT NULL DEFAULT 5.00,
+  transport_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  subcontract_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_labor DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_material DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  total_with_vat DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  margin_percent DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+  ai_generated TINYINT(1) NOT NULL DEFAULT 0,
+  ai_source_method VARCHAR(40) NOT NULL DEFAULT 'Manual',
+  ai_prompt TEXT NOT NULL,
+  version_label VARCHAR(32) NOT NULL DEFAULT 'v1.0',
+  company_name VARCHAR(120) NOT NULL,
+  notes TEXT NOT NULL,
+  date_label VARCHAR(32) NOT NULL DEFAULT '',
+  client_signed_name VARCHAR(120) NULL,
+  client_signed_at VARCHAR(64) NULL,
+  share_token VARCHAR(64) NULL UNIQUE,
+  attachments_json JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_budgets_owner (owner_id),
+  CONSTRAINT fk_budgets_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS budget_chapters (
+  id VARCHAR(64) PRIMARY KEY,
+  budget_id VARCHAR(64) NOT NULL,
+  owner_id VARCHAR(64) NOT NULL,
+  code VARCHAR(16) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_chapters_budget (budget_id),
+  CONSTRAINT fk_chapters_budget FOREIGN KEY (budget_id) REFERENCES budgets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS budget_items (
+  id VARCHAR(64) PRIMARY KEY,
+  budget_id VARCHAR(64) NOT NULL,
+  owner_id VARCHAR(64) NOT NULL,
+  chapter_id VARCHAR(64) NOT NULL,
+  code VARCHAR(24) NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  description VARCHAR(600) NOT NULL DEFAULT '',
+  unit VARCHAR(16) NOT NULL DEFAULT 'ud',
+  quantity DECIMAL(12,3) NOT NULL DEFAULT 0,
+  labor_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+  material_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+  unit_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+  vat_rate DECIMAL(5,2) NOT NULL DEFAULT 10,
+  is_optional TINYINT(1) NOT NULL DEFAULT 0,
+  is_ai_estimate TINYINT(1) NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_items_budget (budget_id),
+  CONSTRAINT fk_items_budget FOREIGN KEY (budget_id) REFERENCES budgets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS clients (
+  id VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(160) NOT NULL DEFAULT '',
+  phone VARCHAR(40) NOT NULL DEFAULT '',
+  address VARCHAR(240) NOT NULL DEFAULT '',
+  nif VARCHAR(32) NOT NULL DEFAULT '',
+  notes TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_clients_owner (owner_id),
+  CONSTRAINT fk_clients_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS works (
+  id VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  budget_id VARCHAR(64) NOT NULL DEFAULT '',
+  code VARCHAR(32) NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  client_name VARCHAR(120) NOT NULL,
+  address VARCHAR(240) NOT NULL DEFAULT '',
+  status ENUM('planificada','en_curso','desviacion','finalizada') NOT NULL DEFAULT 'en_curso',
+  progress_percent INT NOT NULL DEFAULT 0,
+  planned_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+  actual_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+  quoted_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  start_date VARCHAR(32) NOT NULL DEFAULT '',
+  due_date VARCHAR(32) NOT NULL DEFAULT '',
+  alert_note VARCHAR(400) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_works_owner (owner_id),
+  CONSTRAINT fk_works_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS price_items (
+  id VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  code VARCHAR(24) NOT NULL,
+  chapter_name VARCHAR(120) NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  description VARCHAR(600) NOT NULL DEFAULT '',
+  unit VARCHAR(16) NOT NULL DEFAULT 'ud',
+  labor_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+  material_cost DECIMAL(12,2) NOT NULL DEFAULT 0,
+  unit_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+  vat_rate DECIMAL(5,2) NOT NULL DEFAULT 10,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_price_items_owner (owner_id),
+  CONSTRAINT fk_price_items_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  supplier VARCHAR(160) NOT NULL,
+  date VARCHAR(32) NOT NULL,
+  concept VARCHAR(400) NOT NULL,
+  category VARCHAR(80) NOT NULL DEFAULT 'Materiales',
+  total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  vat_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  work_id VARCHAR(64) NULL,
+  work_code VARCHAR(32) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_tickets_owner (owner_id),
+  CONSTRAINT fk_tickets_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  budget_id VARCHAR(64) NULL,
+  work_id VARCHAR(64) NULL,
+  client_name VARCHAR(120) NOT NULL,
+  client_nif VARCHAR(32) NOT NULL DEFAULT '',
+  issue_date VARCHAR(32) NOT NULL,
+  due_date VARCHAR(32) NOT NULL,
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+  vat_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total_with_vat DECIMAL(12,2) NOT NULL DEFAULT 0,
+  status ENUM('pendiente','cobrada','vencida') NOT NULL DEFAULT 'pendiente',
+  notes TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_invoices_owner (owner_id),
+  CONSTRAINT fk_invoices_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS calendar_events (
+  id VARCHAR(64) PRIMARY KEY,
+  owner_id VARCHAR(64) NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  date VARCHAR(32) NOT NULL,
+  time VARCHAR(16) NOT NULL DEFAULT '10:00',
+  type ENUM('visita','hito','entrega','otro') NOT NULL DEFAULT 'visita',
+  work_id VARCHAR(64) NULL,
+  client_name VARCHAR(120) NULL,
+  address VARCHAR(240) NULL,
+  notes TEXT NULL,
+  completed TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_events_owner (owner_id),
+  CONSTRAINT fk_events_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

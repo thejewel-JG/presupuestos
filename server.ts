@@ -1,127 +1,18 @@
 import 'dotenv/config';
-import crypto from 'crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { requireAuth, type AuthedRequest } from './server/auth.ts';
+import { ensureSchema, isMysqlConfigured } from './server/db.ts';
+import { createApiRouter } from './server/routes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const FIREBASE_PROJECT_ID = (() => {
-  try {
-    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
-    const raw = fs.readFileSync(cfgPath, 'utf-8');
-    return (JSON.parse(raw) as { projectId?: string }).projectId || '';
-  } catch {
-    return process.env.FIREBASE_PROJECT_ID || '';
-  }
-})();
-
-const GEMINI_BUDGET_MODEL = process.env.GEMINI_BUDGET_MODEL || 'gemini-4-hydrogen';
-const GEMINI_TRANSCRIBE_MODEL = process.env.GEMINI_TRANSCRIBE_MODEL || 'gemini-3.5-transcribe';
-
-interface CertCache {
-  certs: Record<string, string>;
-  expiresAt: number;
-}
-
-let certCache: CertCache = { certs: {}, expiresAt: 0 };
-
-async function getFirebasePublicCerts(): Promise<Record<string, string>> {
-  if (Date.now() < certCache.expiresAt && Object.keys(certCache.certs).length > 0) {
-    return certCache.certs;
-  }
-  const resp = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
-  );
-  if (!resp.ok) {
-    throw new Error('No se pudieron obtener los certificados de Firebase Auth.');
-  }
-  const cacheControl = resp.headers.get('cache-control') || '';
-  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
-  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
-  const certs = (await resp.json()) as Record<string, string>;
-  certCache = {
-    certs,
-    expiresAt: Date.now() + maxAgeSec * 1000,
-  };
-  return certs;
-}
-
-function decodeBase64Url(input: string): Buffer {
-  const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
-  return Buffer.from(normalized + pad, 'base64');
-}
-
-interface VerifiedFirebaseUser {
-  uid: string;
-  email?: string;
-  emailVerified: boolean;
-}
-
-async function verifyFirebaseIdToken(token: string): Promise<VerifiedFirebaseUser> {
-  const parts = token.split('.');
-  if (parts.length !== 3) {
-    throw new Error('Token de autenticación con formato inválido.');
-  }
-  const [headerB64, payloadB64, signatureB64] = parts;
-  const header = JSON.parse(decodeBase64Url(headerB64).toString('utf-8')) as {
-    alg?: string;
-    kid?: string;
-  };
-  const payload = JSON.parse(decodeBase64Url(payloadB64).toString('utf-8')) as {
-    aud?: string;
-    iss?: string;
-    sub?: string;
-    exp?: number;
-    iat?: number;
-    email?: string;
-    email_verified?: boolean;
-  };
-
-  if (header.alg !== 'RS256' || !header.kid) {
-    throw new Error('Algoritmo o clave de token no válida.');
-  }
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (!payload.exp || payload.exp <= nowSec) {
-    throw new Error('La sesión ha expirado. Vuelve a iniciar sesión.');
-  }
-  if (!payload.sub || typeof payload.sub !== 'string') {
-    throw new Error('Token sin identificador de usuario.');
-  }
-  if (FIREBASE_PROJECT_ID) {
-    if (payload.aud !== FIREBASE_PROJECT_ID) {
-      throw new Error('Token no corresponde a este proyecto.');
-    }
-    if (payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) {
-      throw new Error('Emisor de token inválido.');
-    }
-  }
-
-  const certs = await getFirebasePublicCerts();
-  const cert = certs[header.kid];
-  if (!cert) {
-    throw new Error('Certificado de firma no encontrado.');
-  }
-
-  const verifier = crypto.createVerify('RSA-SHA256');
-  verifier.update(`${headerB64}.${payloadB64}`);
-  verifier.end();
-  const valid = verifier.verify(cert, decodeBase64Url(signatureB64));
-  if (!valid) {
-    throw new Error('Firma del token de autenticación inválida.');
-  }
-
-  return {
-    uid: payload.sub,
-    email: payload.email,
-    emailVerified: Boolean(payload.email_verified),
-  };
-}
+const GEMINI_BUDGET_MODEL = process.env.GEMINI_BUDGET_MODEL || 'gemini-2.5-flash';
+const GEMINI_TRANSCRIBE_MODEL = process.env.GEMINI_TRANSCRIBE_MODEL || 'gemini-2.5-flash';
 
 interface RateBucket {
   count: number;
@@ -131,34 +22,17 @@ const aiRateLimits = new Map<string, RateBucket>();
 const AI_RATE_LIMIT_MAX = Number(process.env.AI_RATE_LIMIT_MAX) || 25;
 const AI_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
-async function requireAiAuthAndQuota(
-  req: Request,
+function requireAiAuthAndQuota(
+  req: AuthedRequest,
   res: Response,
   next: NextFunction
-): Promise<void> {
-  const authHeader = req.headers.authorization || '';
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (!match) {
-    res.status(401).json({
-      error: 'Inicia sesión con tu cuenta de Google para utilizar las funciones de IA.',
-    });
-    return;
-  }
-
-  try {
-    const user = await verifyFirebaseIdToken(match[1].trim());
-    if (!user.emailVerified) {
-      res.status(403).json({
-        error: 'Verifica tu correo electrónico antes de usar la generación con IA.',
-      });
-      return;
-    }
-
+): void {
+  requireAuth(req, res, () => {
+    const uid = req.authUser?.uid || req.ip || 'anon';
     const now = Date.now();
-    const key = user.uid;
-    const bucket = aiRateLimits.get(key);
+    const bucket = aiRateLimits.get(uid);
     if (!bucket || now >= bucket.resetAt) {
-      aiRateLimits.set(key, { count: 1, resetAt: now + AI_RATE_LIMIT_WINDOW_MS });
+      aiRateLimits.set(uid, { count: 1, resetAt: now + AI_RATE_LIMIT_WINDOW_MS });
     } else if (bucket.count >= AI_RATE_LIMIT_MAX) {
       res.status(429).json({
         error: 'Has alcanzado el límite temporal de peticiones IA. Espera unos minutos e inténtalo de nuevo.',
@@ -167,14 +41,8 @@ async function requireAiAuthAndQuota(
     } else {
       bucket.count += 1;
     }
-
-    (req as Request & { firebaseUser?: VerifiedFirebaseUser }).firebaseUser = user;
     next();
-  } catch (err) {
-    res.status(401).json({
-      error: err instanceof Error ? err.message : 'Sesión no válida.',
-    });
-  }
+  });
 }
 
 function getAiClient(): GoogleGenAI {
@@ -235,8 +103,18 @@ async function createServer() {
   app.use(express.json({ limit: '15mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true, service: 'obraflow-api' });
+    res.json({
+      ok: true,
+      service: 'obraflow-api',
+      mysqlConfigured: isMysqlConfigured(),
+    });
   });
+
+  if (isMysqlConfigured()) {
+    void ensureSchema().catch((err) => {
+      console.error('Warning initializing MySQL schema on boot:', err);
+    });
+  }
 
   app.post('/api/ai/generate-budget', requireAiAuthAndQuota, async (req: Request, res: Response) => {
     try {
@@ -382,6 +260,8 @@ Reglas estrictas:
     }
   });
 
+  app.use('/api', createApiRouter());
+
   app.post('/api/ai/transcribe-audio', requireAiAuthAndQuota, async (req: Request, res: Response) => {
     try {
       const body = req.body as { mimeType?: unknown; data?: unknown };
@@ -422,6 +302,8 @@ Reglas estrictas:
       res.status(status).json({ error: formatAiErrorMessage(err) });
     }
   });
+
+  app.use('/api', createApiRouter());
 
   app.post('/api/ai/scan-ticket', requireAiAuthAndQuota, async (req: Request, res: Response) => {
     try {
@@ -471,6 +353,8 @@ Reglas estrictas:
       res.status(status).json({ error: formatAiErrorMessage(err) });
     }
   });
+
+  app.use('/api', createApiRouter());
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

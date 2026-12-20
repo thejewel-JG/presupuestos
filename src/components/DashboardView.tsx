@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useObraFlow } from '@/src/context/ObraFlowContext';
-import { getAuthHeaders } from '@/src/lib/firebase';
+import { getAuthHeaders } from '@/src/lib/api';
 import {
   addDaysDateEs,
   BUDGET_STATUS_LABELS,

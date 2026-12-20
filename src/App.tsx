@@ -12,6 +12,7 @@ import { DashboardView } from '@/src/components/DashboardView';
 import { AiGeneratorView } from '@/src/components/AiGeneratorView';
 import { BudgetEditorView } from '@/src/components/BudgetEditorView';
 import { PublicPortalView } from '@/src/components/PublicPortalView';
+import { AuthModal } from '@/src/components/AuthModal';
 import {
   CalendarView,
   ClientsView,
@@ -47,6 +48,7 @@ const AppRouter: React.FC = () => {
   return (
     <>
       {content}
+      <AuthModal />
       {toastMessage && (
         <div
           role="status"

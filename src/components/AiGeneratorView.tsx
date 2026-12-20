@@ -14,7 +14,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useObraFlow } from '@/src/context/ObraFlowContext';
-import { getAuthHeaders } from '@/src/lib/firebase';
+import { getAuthHeaders } from '@/src/lib/api';
 import { SafeImage } from '@/src/components/SafeImage';
 import { addDaysDateEs, formatDateEs, formatEuro } from '@/src/lib/formatters';
 import type {
